@@ -74,9 +74,9 @@ export default function TechnicalAnalysis({ data, isLoading }: TechnicalAnalysis
           </div>
           <div>
             <h3 className="text-sm font-bold uppercase tracking-wider text-foreground">
-              Technical Support & Resistance (Pivot Levels)
+              Support & Resistance · แนวรับ-แนวต้าน (20-Day Pivot)
             </h3>
-            <p className="text-xs text-muted font-medium">Standard 20-Day Pivot Calculation</p>
+            <p className="text-xs text-muted font-medium">Key price levels from the last 20 trading days</p>
           </div>
         </div>
 
@@ -106,7 +106,7 @@ export default function TechnicalAnalysis({ data, isLoading }: TechnicalAnalysis
         
         {/* Pivot */}
         <div className="col-span-2 sm:col-span-4 md:col-span-1 bg-gradient-to-b from-accent/15 to-accent/5 border border-accent/30 p-3.5 rounded-xl flex flex-col items-center justify-center shadow-sm">
-          <span className="text-[10px] font-extrabold text-accent uppercase tracking-wider mb-0.5">Pivot Point</span>
+          <span className="text-xs font-extrabold text-accent uppercase tracking-wider mb-0.5">Pivot Point</span>
           <span className="text-sm font-mono font-extrabold text-foreground tabular-nums">{formatCurrency(pivots.P)}</span>
         </div>
 
@@ -149,7 +149,7 @@ function LevelCard({
     title={label}
     >
       <div className={cn(
-        "text-[11px] font-bold mb-1 flex items-center justify-between",
+        "text-xs font-bold mb-1 flex items-center justify-between",
         isResistance ? "text-loss" : "text-profit"
       )}>
         <span className="flex items-center gap-1 font-mono">
@@ -161,7 +161,7 @@ function LevelCard({
           {shortLabel}
         </span>
         {isPassed && (
-          <span className="text-[9px] uppercase font-bold px-1 rounded bg-current/10">Passed</span>
+          <span className="text-[10px] uppercase font-bold px-1 rounded bg-current/10">Passed</span>
         )}
       </div>
       <div className="text-sm font-mono font-bold text-foreground tracking-tight tabular-nums">

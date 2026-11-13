@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect } from "react";
 import { cn } from "@/lib/utils";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
+import { NAV_ITEMS, isNavActive } from "./nav-items";
 import CompanyLogo from "@/components/common/CompanyLogo";
 import CurrencySwitcher from "@/components/common/CurrencySwitcher";
 import PortfolioSwitcher from "@/components/portfolio/PortfolioSwitcher";
@@ -21,6 +22,8 @@ interface SearchResult {
 
 export default function TopBar() {
   const router = useRouter();
+  const pathname = usePathname();
+  const currentNav = NAV_ITEMS.find((item) => isNavActive(pathname, item.href));
   const { user, openAuthModal, signOut, isConfigured } = useAuth();
   const { syncStatus } = useTransactions();
 
@@ -164,15 +167,55 @@ export default function TopBar() {
   return (
     <div className="sticky top-0 z-30 flex h-16 items-center border-b border-border/80 bg-background/85 px-3 sm:px-6 lg:px-8 backdrop-blur-xl transition-all">
       <div className="flex flex-1 items-center justify-between gap-2 sm:gap-4">
-        {/* Left Spacer / Branding (Desktop) */}
-        <div className="hidden md:flex flex-1 items-center gap-2">
-          <span className="text-xs font-semibold text-muted/80 tracking-wide uppercase">
-            StockWise Pro
-          </span>
+        {/* Current page (Desktop) */}
+        <div className="hidden md:flex flex-1 items-center gap-3 min-w-0">
+          {currentNav && (
+            <div className="flex items-baseline gap-2 min-w-0">
+              <span className="text-sm font-semibold text-foreground truncate">{currentNav.label}</span>
+              <span className="text-xs text-muted truncate">{currentNav.labelTh}</span>
+            </div>
+          )}
           {user && (
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              Cloud Synced
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border shrink-0",
+                syncStatus === "syncing"
+                  ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
+                  : syncStatus === "error"
+                  ? "bg-rose-500/10 text-rose-500 border-rose-500/20"
+                  : syncStatus === "local"
+                  ? "bg-muted-bg text-muted border-border"
+                  : "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+              )}
+              title={
+                syncStatus === "syncing"
+                  ? "Saving to cloud… · กำลังบันทึก"
+                  : syncStatus === "error"
+                  ? "Cloud sync failed · บันทึกขึ้นคลาวด์ไม่สำเร็จ"
+                  : syncStatus === "local"
+                  ? "Saved on this device only · บันทึกเฉพาะเครื่องนี้"
+                  : "Saved to cloud · บันทึกแล้ว"
+              }
+            >
+              <span
+                className={cn(
+                  "w-1.5 h-1.5 rounded-full",
+                  syncStatus === "syncing"
+                    ? "bg-amber-500 animate-pulse"
+                    : syncStatus === "error"
+                    ? "bg-rose-500"
+                    : syncStatus === "local"
+                    ? "bg-muted"
+                    : "bg-emerald-500"
+                )}
+              />
+              {syncStatus === "syncing"
+                ? "Syncing…"
+                : syncStatus === "error"
+                ? "Sync failed"
+                : syncStatus === "local"
+                ? "Local only"
+                : "Synced"}
             </span>
           )}
         </div>
@@ -286,7 +329,8 @@ export default function TopBar() {
 
         {/* Portfolio Switcher, Currency Switcher & User Auth Section */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-1 sm:ml-4">
-          <PortfolioSwitcher variant="dropdown" />
+          {/* Portfolio page has its own prominent switcher — avoid showing two */}
+          {!isNavActive(pathname, "/portfolio") && <PortfolioSwitcher variant="dropdown" />}
           <CurrencySwitcher />
 
           {/* User Auth Profile Dropdown */}

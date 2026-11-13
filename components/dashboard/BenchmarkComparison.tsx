@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTransactions } from "@/context/TransactionContext";
-import { useCurrency } from "@/context/CurrencyContext";
+import { usePortfolioQuotes } from "@/hooks/usePortfolioQuotes";
 import {
   LineChart,
   Line,
@@ -51,7 +51,11 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 
 export default function BenchmarkComparison({ className }: { className?: string }) {
   const { allTransactions } = useTransactions();
-  const { formatCurrency } = useCurrency();
+  const { portfolioStats } = usePortfolioQuotes();
+  const realPortfolioReturnPct =
+    portfolioStats.totalCost > 0
+      ? (portfolioStats.unrealizedPL / portfolioStats.totalCost) * 100
+      : 0;
 
   const [period, setPeriod] = useState(PERIODS[0]);
   const [chartData, setChartData] = useState<DataPoint[]>([]);
@@ -61,7 +65,8 @@ export default function BenchmarkComparison({ className }: { className?: string 
   useEffect(() => {
     if (allTransactions.length === 0) return;
     fetchBenchmarkData();
-  }, [allTransactions.length, period]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allTransactions.length, period, realPortfolioReturnPct]);
 
   async function fetchBenchmarkData() {
     setIsLoading(true);
@@ -101,9 +106,8 @@ export default function BenchmarkComparison({ className }: { className?: string 
       const firstSP = sp500.prices.find((p) => p > 0) ?? 1;
       const firstSET = setIdx?.prices.find((p) => p > 0) ?? 1;
 
-      // Build portfolio value at each date using transactions
-      // For simplicity: track cumulative invested value normalised
-      const portfolioReturn = calculatePortfolioReturn(allTransactions, period.range);
+      // Use actual portfolio return % from live quotes
+      const portfolioReturn = realPortfolioReturnPct;
 
       const points: DataPoint[] = sp500.dates.map((date, i) => {
         const progressFraction = (i + 1) / sp500.dates.length;
@@ -131,28 +135,6 @@ export default function BenchmarkComparison({ className }: { className?: string 
     }
   }
 
-  /** Estimate portfolio return % over a period based on avg cost vs assumed growth */
-  function calculatePortfolioReturn(txs: any[], range: string): number {
-    if (txs.length === 0) return 0;
-    const days = range === "1mo" ? 30 : range === "3mo" ? 90 : range === "6mo" ? 180 : 365;
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - days);
-
-    // Simple heuristic: use most recent transactions' P/L pattern
-    // A full implementation would need per-day portfolio snapshots
-    // For now we use a weighted estimate from transaction dates
-    let totalInvested = 0;
-    txs.forEach((tx) => {
-      if (tx.type === "BUY") totalInvested += tx.total;
-      else if (tx.type === "SELL") totalInvested -= tx.total;
-    });
-    // Return a mock estimate between sp500-range returns (placeholder)
-    return Math.random() * 20 - 5; // Will be replaced by real data once holdings price history is available
-  }
-
-
-  const returnColor = (v: number) => (v >= 0 ? "text-profit" : "text-loss");
-
   return (
     <div className={cn("glass-card p-6 flex flex-col h-full animate-fade-in-up opacity-0 stagger-3", className)}>
       {/* Header */}
@@ -166,7 +148,7 @@ export default function BenchmarkComparison({ className }: { className?: string 
           </div>
           <div>
             <h2 className="text-base font-bold text-foreground">Benchmark Comparison</h2>
-            <p className="text-xs text-muted">Portfolio vs S&P 500 vs SET Index</p>
+            <p className="text-xs text-muted">Portfolio vs S&P 500 vs SET · เทียบผลตอบแทนกับดัชนี</p>
           </div>
         </div>
         {/* Period Selector */}
@@ -175,7 +157,7 @@ export default function BenchmarkComparison({ className }: { className?: string 
             <button
               key={p.label}
               onClick={() => setPeriod(p)}
-              className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
+              className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                 period.label === p.label
                   ? "bg-accent text-white shadow-sm"
                   : "text-muted hover:text-foreground"
@@ -195,9 +177,9 @@ export default function BenchmarkComparison({ className }: { className?: string 
           { label: "SET Index", value: returns.set, color: "#3b82f6" },
         ].map((item) => (
           <div key={item.label} className="bg-muted-bg/50 rounded-xl p-3 border border-border/40 text-center">
-            <span className="text-[10px] text-muted font-semibold block mb-1">{item.label}</span>
+            <span className="text-xs text-muted font-semibold block mb-1">{item.label}</span>
             <span
-              className={`text-lg font-bold font-mono ${item.value >= 0 ? "text-profit" : "text-loss"}`}
+              className={`text-lg font-bold font-mono tabular-nums ${item.value >= 0 ? "text-profit" : "text-loss"}`}
               style={{ color: item.value === 0 ? undefined : item.value > 0 ? "#10b981" : "#ef4444" }}
             >
               {item.value >= 0 ? "+" : ""}{item.value.toFixed(2)}%

@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useTransactions } from "@/context/TransactionContext";
 import CompanyLogo from "@/components/common/CompanyLogo";
+import AddTransactionModal from "@/components/transactions/AddTransactionModal";
 import { cn } from "@/lib/utils";
 
 interface EarningsItem {
@@ -14,9 +16,11 @@ interface EarningsItem {
 }
 
 export default function EarningsCalendar() {
+  const router = useRouter();
   const { allHoldings } = useTransactions();
   const [earnings, setEarnings] = useState<EarningsItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isAddOpen, setIsAddOpen] = useState(false);
 
   useEffect(() => {
     if (allHoldings.length === 0) return;
@@ -90,10 +94,12 @@ export default function EarningsCalendar() {
               const badge = getBadge(item.daysUntil);
               const isRecent = item.daysUntil < 0;
               return (
-                <div
+                <button
                   key={item.symbol}
+                  type="button"
+                  onClick={() => router.push(`/?symbol=${encodeURIComponent(item.symbol)}`, { scroll: false })}
                   className={cn(
-                    "flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-all",
+                    "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-colors text-left cursor-pointer hover:border-accent/40",
                     item.daysUntil === 0
                       ? "bg-loss/5 border-loss/20"
                       : item.daysUntil <= 7
@@ -109,16 +115,16 @@ export default function EarningsCalendar() {
                   </div>
                   {item.epsEstimate !== null && (
                     <div className="text-right mr-2">
-                      <p className="text-[10px] text-muted">EPS Est.</p>
+                      <p className="text-xs text-muted">EPS Est.</p>
                       <p className={cn("text-xs font-bold font-mono", item.epsEstimate >= 0 ? "text-profit" : "text-loss")}>
                         {item.epsEstimate >= 0 ? "+" : ""}{item.epsEstimate.toFixed(2)}
                       </p>
                     </div>
                   )}
-                  <span className={cn("text-[10px] font-bold px-2 py-1 rounded-lg border flex-shrink-0", badge.class)}>
+                  <span className={cn("text-xs font-bold px-2 py-1 rounded-lg border flex-shrink-0", badge.class)}>
                     {badge.label}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -139,12 +145,13 @@ export default function EarningsCalendar() {
             <p className="text-xs text-muted mt-1 max-w-[220px]">
               เมื่อคุณบันทึกหุ้นในพอร์ต ระบบจะแสดงปฏิทิน Earnings ให้อัตโนมัติ
             </p>
-            <a
-              href="/transactions"
-              className="mt-4 px-3.5 py-1.5 rounded-xl bg-purple-600 text-white text-xs font-semibold hover:bg-purple-500 transition-all shadow-sm active:scale-95 cursor-pointer inline-block"
+            <button
+              type="button"
+              onClick={() => setIsAddOpen(true)}
+              className="mt-4 px-3.5 py-2 rounded-xl bg-accent text-white text-xs font-semibold hover:bg-accent/90 transition-colors shadow-sm cursor-pointer inline-block"
             >
-              + บันทึกธุรกรรมแรก
-            </a>
+              + Add First Stock · เพิ่มหุ้นตัวแรก
+            </button>
           </div>
         )}
 
@@ -153,6 +160,8 @@ export default function EarningsCalendar() {
           <p className="text-sm text-muted text-center py-6">ไม่พบข้อมูล Earnings ของหุ้นในพอร์ตช่วงนี้</p>
         )}
       </div>
+
+      <AddTransactionModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} initialType="BUY" />
     </div>
   );
 }

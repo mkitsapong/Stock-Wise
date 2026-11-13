@@ -146,17 +146,15 @@ body {
 .glass-card {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
-  border-radius: 20px;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.03), 0 6px 24px -4px rgba(0, 0, 0, 0.04);
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 1.25rem;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.03), 0 4px 16px -4px rgba(0, 0, 0, 0.04);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .glass-card:hover {
-  border-color: rgba(99, 102, 241, 0.3);
-  box-shadow: 0 0 0 1px var(--accent-glow), 0 12px 32px -4px rgba(99, 102, 241, 0.08);
-  transform: translateY(-1px);
+  border-color: rgba(99, 102, 241, 0.24);
 }
 
 .glass-card-interactive {
@@ -340,17 +338,6 @@ body {
 
 .table-row-hover:hover {
   background: var(--card-hover);
-}
-
-/* ============================================================
-   Glass Card & Containers
-   ============================================================ */
-.glass-card {
-  background: var(--card-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--card-border);
-  border-radius: 1.25rem;
 }
 
 /* ============================================================

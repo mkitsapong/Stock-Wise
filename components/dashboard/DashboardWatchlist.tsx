@@ -82,11 +82,11 @@ export default function DashboardWatchlist({ className }: { className?: string }
           </div>
           <div>
             <h2 className="text-sm font-bold text-foreground tracking-tight">Watchlist</h2>
-            <p className="text-[11px] text-muted font-medium">กดเพื่อสลับดูกราฟ</p>
+            <p className="text-xs text-muted font-medium">Click to view chart · กดเพื่อดูกราฟ</p>
           </div>
         </div>
-        <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-muted-bg/60 border border-border/50 text-muted">
-          {watchlist.length} หุ้น
+        <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded-full bg-muted-bg/60 border border-border/50 text-muted">
+          {watchlist.length}
         </span>
       </div>
 
