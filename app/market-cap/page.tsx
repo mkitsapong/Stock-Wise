@@ -15,62 +15,86 @@ type SortKey = "marketCap" | "price" | "change";
 type SortDir = "desc" | "asc";
 
 const CATEGORIES: { id: MarketCategory; label: string; labelTh: string }[] = [
-  { id: "ALL", label: "Global Top", labelTh: "อันดับโลก" },
+  { id: "ALL", label: "Global Top 100", labelTh: "อันดับโลก" },
   { id: "THAI", label: "Thai SET", labelTh: "หุ้นไทยใหญ่สุด" },
   { id: "TECH", label: "Tech & AI", labelTh: "เทคโนโลยี" },
-  { id: "FINANCE", label: "Finance", labelTh: "การเงิน" },
+  { id: "FINANCE", label: "Financials", labelTh: "การเงิน & ธนาคาร" },
   { id: "HEALTHCARE", label: "Healthcare", labelTh: "สุขภาพ & ยา" },
-  { id: "CONSUMER", label: "Consumer", labelTh: "อุปโภคบริโภค" },
-  { id: "ENERGY", label: "Energy & Industrial", labelTh: "พลังงาน" },
+  { id: "CONSUMER", label: "Retail & Consumer", labelTh: "ค้าปลีก & บริโภค" },
+  { id: "ENERGY", label: "Energy", labelTh: "พลังงาน" },
 ];
 
 function formatCompactMarketCap(usdValue: number, currency: "USD" | "THB", exchangeRate: number): string {
   const val = currency === "THB" ? usdValue * exchangeRate : usdValue;
   const sym = currency === "THB" ? "฿" : "$";
-  if (val >= 1e12) return `${sym}${(val / 1e12).toFixed(2)} T`;
+  if (val >= 1e12) return `${sym}${(val / 1e12).toFixed(3)} T`;
   if (val >= 1e9) return `${sym}${(val / 1e9).toFixed(2)} B`;
   if (val >= 1e6) return `${sym}${(val / 1e6).toFixed(1)} M`;
   return `${sym}${val.toLocaleString()}`;
 }
 
-function Sparkline30d({ points }: { points: number[] }) {
+function RankedLogo({ row }: { row: MarketCapRow }) {
+  const [failed, setFailed] = useState(false);
+  if (!row.logoUrl || failed) {
+    return <CompanyLogo symbol={row.symbol} name={row.name} size="md" />;
+  }
+  return (
+    <div className="w-9 h-9 rounded-xl shrink-0 relative overflow-hidden bg-card-bg/80 border border-border/80 flex items-center justify-center shadow-xs p-1">
+      <img
+        src={row.logoUrl}
+        alt={`${row.name} logo`}
+        className="w-full h-full object-contain rounded-md"
+        loading="lazy"
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
+}
+
+function Sparkline30d({ row }: { row: MarketCapRow }) {
+  const strokeColor = row.sparkUp ? "var(--profit)" : "var(--loss)";
+
+  if (row.sparkPath) {
+    return (
+      <svg width="116" height="32" viewBox="0 0 155 44" className="overflow-visible">
+        <path
+          d={row.sparkPath}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
+  const points = row.sparkline30d;
   if (!points || points.length < 2) {
     return <span className="text-xs text-muted font-mono">—</span>;
   }
-  const width = 108;
+  const width = 116;
   const height = 32;
   const min = Math.min(...points);
   const max = Math.max(...points);
   const span = max - min || 1;
-  const isUp = points[points.length - 1] >= points[0];
-  const strokeColor = isUp ? "var(--profit)" : "var(--loss)";
-
-  const coords = points.map((p, idx) => {
-    const x = (idx / (points.length - 1)) * (width - 4) + 2;
-    const y = height - 4 - ((p - min) / span) * (height - 8);
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
-
-  const polylinePoints = coords.join(" ");
-  const areaPoints = `2,${height - 2} ${polylinePoints} ${width - 2},${height - 2}`;
-  const gradId = isUp ? "spark-up" : "spark-down";
+  const coords = points
+    .map((p, idx) => {
+      const x = (idx / (points.length - 1)) * (width - 4) + 2;
+      const y = height - 4 - ((p - min) / span) * (height - 8);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
 
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="overflow-visible">
-      <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={strokeColor} stopOpacity="0.22" />
-          <stop offset="100%" stopColor={strokeColor} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <polygon points={areaPoints} fill={`url(#${gradId})`} />
       <polyline
         fill="none"
         stroke={strokeColor}
         strokeWidth="1.8"
         strokeLinecap="round"
         strokeLinejoin="round"
-        points={polylinePoints}
+        points={coords}
       />
     </svg>
   );
@@ -100,7 +124,7 @@ export default function MarketCapPage() {
   useEffect(() => {
     let active = true;
     setIsLoading(true);
-    fetch("/api/market-cap")
+    fetch(`/api/market-cap?category=${encodeURIComponent(category)}`)
       .then((r) => r.json())
       .then((data) => {
         if (active && Array.isArray(data.rows)) {
@@ -114,27 +138,17 @@ export default function MarketCapPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [category]);
 
   const filteredAndSorted = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = rows.filter((r) => {
-      if (category === "THAI" && r.countryCode !== "TH") return false;
-      if (category === "TECH" && r.sector !== "Tech" && r.sector !== "Telecom") return false;
-      if (category === "FINANCE" && r.sector !== "Finance") return false;
-      if (category === "HEALTHCARE" && r.sector !== "Healthcare") return false;
-      if (category === "CONSUMER" && r.sector !== "Consumer") return false;
-      if (category === "ENERGY" && r.sector !== "Energy" && r.sector !== "Industrial") return false;
-
-      if (q) {
-        return (
-          r.symbol.toLowerCase().includes(q) ||
-          r.name.toLowerCase().includes(q) ||
-          r.country.toLowerCase().includes(q) ||
-          r.sector.toLowerCase().includes(q)
-        );
-      }
-      return true;
+      if (!q) return true;
+      return (
+        r.symbol.toLowerCase().includes(q) ||
+        r.name.toLowerCase().includes(q) ||
+        r.country.toLowerCase().includes(q)
+      );
     });
 
     list.sort((a, b) => {
@@ -146,7 +160,7 @@ export default function MarketCapPage() {
     });
 
     return list;
-  }, [rows, category, search, sortKey, sortDir]);
+  }, [rows, search, sortKey, sortDir]);
 
   const totalMarketCapUSD = useMemo(
     () => filteredAndSorted.reduce((sum, r) => sum + r.marketCapUSD, 0),
@@ -186,12 +200,12 @@ export default function MarketCapPage() {
             </span>
           </div>
           <p className="text-sm text-muted mt-1 font-medium">
-            Global & Thai SET companies ranked by market capitalization · จัดอันดับบริษัทตามมูลค่าตลาด
+            Largest companies ranked by market capitalization · จัดอันดับบริษัทตามมูลค่าตลาดแบบเรียลไทม์
           </p>
         </div>
       </div>
 
-      {/* Summary KPI Bar (CompaniesMarketCap style) */}
+      {/* Summary KPI Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="glass-card p-4 rounded-2xl">
           <span className="text-xs font-bold uppercase tracking-wider text-muted block">
@@ -218,7 +232,7 @@ export default function MarketCapPage() {
           ) : (
             <div className="flex items-center justify-between mt-1">
               <div className="flex items-center gap-2.5 min-w-0">
-                <CompanyLogo symbol={topCompany.symbol} name={topCompany.name} size="sm" />
+                <RankedLogo row={topCompany} />
                 <div className="min-w-0">
                   <div className="text-base font-extrabold text-foreground truncate">
                     {topCompany.name}
@@ -307,8 +321,8 @@ export default function MarketCapPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-border/80 bg-muted-bg/40 text-xs font-bold text-muted uppercase tracking-wider">
-                <th className="py-3.5 pl-4 pr-2 w-12 text-center">#</th>
-                <th className="py-3.5 px-3 min-w-[220px]">
+                <th className="py-3.5 pl-4 pr-2 w-14 text-center">Rank</th>
+                <th className="py-3.5 px-3 min-w-[230px]">
                   Name <span className="font-normal text-muted/80 normal-case">· บริษัท</span>
                 </th>
                 <th className="py-3.5 px-3 text-right">
@@ -349,7 +363,7 @@ export default function MarketCapPage() {
             </thead>
             <tbody className="divide-y divide-border/50 text-sm">
               {isLoading ? (
-                Array.from({ length: 12 }).map((_, i) => (
+                Array.from({ length: 15 }).map((_, i) => (
                   <tr key={i} className="animate-pulse">
                     <td className="py-4 pl-4 pr-2 text-center">
                       <div className="w-5 h-4 skeleton-shimmer rounded mx-auto" />
@@ -394,23 +408,27 @@ export default function MarketCapPage() {
                   const isPositive = row.dayChangePercent >= 0;
                   const inPortfolio = ownedSymbols.has(row.symbol.toUpperCase());
                   const savedInWatchlist = isInWatchlist(row.symbol);
-                  const barPct = Math.max(4, Math.min(100, (row.marketCapUSD / maxMarketCapUSD) * 100));
+                  const barPct = Math.max(3, Math.min(100, (row.marketCapUSD / maxMarketCapUSD) * 100));
+                  const displayRank =
+                    sortKey === "marketCap" && sortDir === "desc" && !search.trim()
+                      ? row.rank
+                      : index + 1;
 
                   return (
                     <tr
-                      key={row.symbol}
+                      key={`${row.symbol}-${row.rank}`}
                       onClick={() => router.push(`/?symbol=${encodeURIComponent(row.symbol)}`)}
                       className="table-row-hover cursor-pointer group"
                     >
                       {/* 1. Rank */}
                       <td className="py-3.5 pl-4 pr-2 text-center font-mono text-xs font-bold text-muted tabular-nums">
-                        {index + 1}
+                        {displayRank}
                       </td>
 
                       {/* 2. Company Name + Logo + Ticker */}
                       <td className="py-3.5 px-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <CompanyLogo symbol={row.symbol} name={row.name} size="md" />
+                          <RankedLogo row={row} />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-bold text-foreground group-hover:text-accent transition-colors truncate">
@@ -422,11 +440,8 @@ export default function MarketCapPage() {
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <span className="text-xs font-mono font-semibold text-muted">
-                                {row.symbol}
-                              </span>
-                              <span className="text-xs text-muted/70">· {row.sector}</span>
+                            <div className="text-xs font-mono font-semibold text-muted mt-0.5">
+                              {row.symbol}
                             </div>
                           </div>
                         </div>
@@ -468,7 +483,7 @@ export default function MarketCapPage() {
                       {/* 6. Price (30 days) Sparkline */}
                       <td className="py-3.5 px-3 hidden md:table-cell">
                         <div className="flex items-center justify-center">
-                          <Sparkline30d points={row.sparkline30d} />
+                          <Sparkline30d row={row} />
                         </div>
                       </td>
 
@@ -542,10 +557,15 @@ export default function MarketCapPage() {
         onClose={() => setTradeTarget(null)}
         initialSymbol={tradeTarget?.symbol || ""}
         initialName={tradeTarget?.name || ""}
-        initialPrice={tradeTarget?.nativePrice}
+        initialPrice={
+          tradeTarget
+            ? tradeTarget.symbol.toUpperCase().endsWith(".BK")
+              ? Number((tradeTarget.priceUSD * exchangeRate).toFixed(2))
+              : Number(tradeTarget.priceUSD.toFixed(2))
+            : undefined
+        }
         initialType="BUY"
       />
     </div>
   );
 }
-
