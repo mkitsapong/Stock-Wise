@@ -1,165 +1,268 @@
 import { NextResponse } from "next/server";
-import { CURATED_COMPANIES, type MarketCategory } from "@/lib/market-cap-data";
+import YahooFinance from "yahoo-finance2";
+import {
+  COUNTRIES,
+  CURATED_COMPANIES,
+  matchesCategory,
+  type MarketCategory,
+  type Sector,
+} from "@/lib/market-cap-data";
+
+const yf = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
 
 export interface MarketCapRow {
   rank: number;
   symbol: string;
   name: string;
-  logoUrl?: string;
-  logoDarkUrl?: string;
   country: string;
   flag: string;
+  sector: Sector;
   marketCapUSD: number;
   priceUSD: number;
+  /** Price in the stock's own trading currency (e.g. THB for .BK) */
+  nativePrice: number;
+  nativeCurrency: string;
   dayChangePercent: number;
-  /** SVG path string from CompaniesMarketCap 30d sparkline (155x44 viewBox) */
-  sparkPath?: string;
-  sparkUp?: boolean;
-  /** Optional numeric array fallback */
-  sparkline30d?: number[];
+  /** ~30 days of daily closes (native currency, used for sparkline shape) */
+  sparkline30d: number[];
 }
 
-const CMC_URLS: Record<MarketCategory, string> = {
-  ALL: "https://companiesmarketcap.com/",
-  THAI: "https://companiesmarketcap.com/thailand/largest-companies-in-thailand-by-market-cap/",
-  TECH: "https://companiesmarketcap.com/tech/largest-tech-companies-by-market-cap/",
-  FINANCE: "https://companiesmarketcap.com/financial-services/largest-financial-service-companies-by-market-cap/",
-  HEALTHCARE: "https://companiesmarketcap.com/healthcare/largest-healthcare-companies-by-market-cap/",
-  CONSUMER: "https://companiesmarketcap.com/retail/largest-retail-companies-by-market-cap/",
-  ENERGY: "https://companiesmarketcap.com/oil-gas/largest-oil-and-gas-companies-by-market-cap/",
+const VALID_CATEGORIES: MarketCategory[] = [
+  "ALL",
+  "THAI",
+  "TECH",
+  "FINANCE",
+  "HEALTHCARE",
+  "CONSUMER",
+  "ENERGY",
+];
+
+const MAX_ROWS = 100;
+const CACHE_TTL_MS = 180_000; // 3 minutes — shared snapshot across categories
+let universeCache: {
+  rows: Omit<MarketCapRow, "rank">[];
+  updatedAt: string;
+  timestamp: number;
+} | null = null;
+
+const YAHOO_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+  Accept: "application/json",
 };
 
-const cacheByCategory = new Map<
-  MarketCategory,
-  { rows: MarketCapRow[]; updatedAt: string; timestamp: number }
->();
-const CACHE_TTL_MS = 180_000; // 3 minutes
+function chunk<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
 
-function parseCmcHtml(html: string): MarketCapRow[] {
-  const tbody = html.split("<tbody>")[1]?.split("</tbody>")[0] || "";
-  const trRegex = /<tr>([\s\S]*?)<\/tr>/g;
-  const rows: MarketCapRow[] = [];
-  const seenSymbols = new Set<string>();
+interface YahooQuoteLite {
+  symbol?: string;
+  currency?: string;
+  marketCap?: number;
+  regularMarketPrice?: number;
+  regularMarketChangePercent?: number;
+}
 
-  let m: RegExpExecArray | null;
-  while ((m = trRegex.exec(tbody)) !== null) {
-    const tr = m[1];
-    const rankMatch = tr.match(/class="rank-td[^"]*"[^>]*data-sort="(\d+)"/);
-    const nameMatch = tr.match(/class="company-name"[^>]*>([^<]+)</);
-    const codeMatch = tr.match(/class="company-code"[^>]*>(?:<span[^>]*><\/span>)?([^<]+)</);
-    const logoMatch = tr.match(/class="company-logo"[^>]*src="([^"]+)"/);
-    const logoDarkMatch = tr.match(/data-img-dark-path="([^"]+)"/);
-    const tdRight = [
-      ...tr.matchAll(/class="td-right"[^>]*data-sort="([^"]+)"[^>]*>([\s\S]*?)<\/td>/g),
-    ];
-    const changeMatch = tr.match(
-      /<td[^>]*data-sort="(-?\d+)"[^>]*class="[^"]*rh-sm[^"]*"[\s\S]*?class="percentage-(green|red)"/
-    );
-    const sparkMatch = tr.match(
-      /class="[^"]*sparkline-td\s+(green|red)"[^>]*>\s*<svg[^>]*>\s*<path\s+d="([^"]+)"/
-    );
-    const countryCellMatch = tr.match(
-      /<td>\s*([^\s<]+)\s*<span class="responsive-hidden">([^<]+)<\/span>\s*<\/td>/
-    );
+/** Batch quotes via Yahoo Finance; falls back to individual quotes if a batch fails. */
+async function fetchQuotes(symbols: string[]): Promise<Record<string, YahooQuoteLite>> {
+  const map: Record<string, YahooQuoteLite> = {};
+  await Promise.all(
+    chunk(symbols, 20).map(async (group) => {
+      try {
+        const res = (await yf.quote(group)) as unknown as YahooQuoteLite[];
+        for (const q of res ?? []) {
+          if (q?.symbol) map[q.symbol] = q;
+        }
+      } catch {
+        await Promise.allSettled(
+          group.map(async (sym) => {
+            try {
+              const q = (await yf.quote(sym)) as unknown as YahooQuoteLite;
+              if (q?.symbol) map[q.symbol] = q;
+            } catch {
+              /* skip unavailable symbol */
+            }
+          })
+        );
+      }
+    })
+  );
+  return map;
+}
 
-    if (!nameMatch || !codeMatch || tdRight.length < 2) continue;
+/** Units of each currency per 1 USD (e.g. { THB: 33.9, EUR: 0.91 }). */
+async function fetchFxRates(currencies: string[]): Promise<Record<string, number>> {
+  const rates: Record<string, number> = {
+    USD: 1,
+    // Safe fallback FX baselines if an FX pair quote fails transiently
+    THB: 34.0,
+    SAR: 3.75,
+    KRW: 1350,
+    HKD: 7.8,
+    CNY: 7.1,
+    TWD: 32.5,
+    EUR: 0.92,
+    CHF: 0.86,
+    INR: 85.0,
+    AUD: 1.52,
+    GBP: 0.79,
+    JPY: 150,
+    CAD: 1.38,
+    DKK: 6.85,
+    BRL: 5.7,
+  };
+  const needed = currencies.filter((cur) => cur && cur !== "USD");
+  if (needed.length === 0) return rates;
+  try {
+    const res = (await yf.quote(needed.map((cur) => `${cur}=X`))) as unknown as YahooQuoteLite[];
+    for (const q of res ?? []) {
+      const cur = String(q?.symbol || "").replace("=X", "");
+      if (cur && q?.regularMarketPrice && q.regularMarketPrice > 0) rates[cur] = q.regularMarketPrice;
+    }
+  } catch {
+    /* keep baseline FX rates on error */
+  }
+  return rates;
+}
 
-    const rawSymbol = codeMatch[1].trim();
-    // Normalize Thai NVDR tickers like PTT-R.BK -> PTT.BK so they match portfolio & Yahoo Finance
-    const symbol = rawSymbol.replace(/-R\.BK$/i, ".BK");
-    if (seenSymbols.has(symbol)) continue;
-    seenSymbols.add(symbol);
+async function fetchSparklines(symbols: string[]): Promise<Record<string, number[]>> {
+  const out: Record<string, number[]> = {};
+  await Promise.all(
+    chunk(symbols, 8).map(async (group) => {
+      const url = `https://query2.finance.yahoo.com/v7/finance/spark?symbols=${encodeURIComponent(
+        group.join(",")
+      )}&range=1mo&interval=1d`;
+      try {
+        const res = await fetch(url, {
+          headers: YAHOO_HEADERS,
+          next: { revalidate: 180 },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        for (const item of data?.spark?.result ?? []) {
+          const closes: unknown[] =
+            item?.response?.[0]?.indicators?.quote?.[0]?.close ?? [];
+          const clean = closes.filter(
+            (v): v is number => typeof v === "number" && Number.isFinite(v)
+          );
+          if (item?.symbol && clean.length > 1) out[item.symbol] = clean;
+        }
+      } catch {
+        /* sparkline is optional */
+      }
+    })
+  );
+  return out;
+}
 
-    const name = nameMatch[1].trim().replace(/&#039;/g, "'").replace(/&amp;/g, "&");
-    const marketCapUSD = Number(tdRight[0][1]) || 0;
-    const priceUSD = (Number(tdRight[1][1]) || 0) / 100;
-    const rawChange = changeMatch ? Number(changeMatch[1]) / 100 : 0;
-    const isRed = changeMatch?.[2] === "red";
-    const dayChangePercent = isRed && rawChange > 0 ? -rawChange : rawChange;
+async function buildUniverse(): Promise<Omit<MarketCapRow, "rank">[]> {
+  const symbols = CURATED_COMPANIES.map((c) => c.symbol);
 
+  const [quotes, sparks] = await Promise.all([
+    fetchQuotes(symbols),
+    fetchSparklines(symbols),
+  ]);
+
+  const currencies = [
+    ...new Set(Object.values(quotes).map((q) => q?.currency as string)),
+  ];
+  const fx = await fetchFxRates(currencies);
+
+  const rows: Omit<MarketCapRow, "rank">[] = [];
+  for (const meta of CURATED_COMPANIES) {
+    const q = quotes[meta.symbol];
+    const currency = q?.currency ?? "";
+    const rate = fx[currency];
+    if (!q || !q.marketCap || q.marketCap <= 0 || !q.regularMarketPrice || q.regularMarketPrice <= 0 || !rate) continue;
+
+    const country = COUNTRIES[meta.countryCode] ?? {
+      name: meta.countryCode,
+      flag: "",
+    };
     rows.push({
-      rank: rankMatch ? Number(rankMatch[1]) : rows.length + 1,
-      symbol,
-      name,
-      logoUrl: logoMatch ? `https://companiesmarketcap.com${logoMatch[1]}` : undefined,
-      logoDarkUrl: logoDarkMatch ? `https://companiesmarketcap.com${logoDarkMatch[1]}` : undefined,
-      country: countryCellMatch ? countryCellMatch[2].trim() : "",
-      flag: countryCellMatch ? countryCellMatch[1].trim() : "",
-      marketCapUSD,
-      priceUSD,
-      dayChangePercent,
-      sparkPath: sparkMatch ? sparkMatch[2].trim() : undefined,
-      sparkUp: sparkMatch ? sparkMatch[1] === "green" : dayChangePercent >= 0,
+      symbol: meta.symbol,
+      name: meta.name,
+      country: country.name,
+      flag: country.flag,
+      sector: meta.sector,
+      marketCapUSD: q.marketCap / rate,
+      priceUSD: q.regularMarketPrice / rate,
+      nativePrice: q.regularMarketPrice,
+      nativeCurrency: currency,
+      dayChangePercent:
+        typeof q.regularMarketChangePercent === "number"
+          ? q.regularMarketChangePercent
+          : 0,
+      sparkline30d: sparks[meta.symbol] ?? [],
     });
   }
 
+  rows.sort((a, b) => b.marketCapUSD - a.marketCapUSD);
   return rows;
+}
+
+function rankForCategory(
+  rows: Omit<MarketCapRow, "rank">[],
+  category: MarketCategory
+): MarketCapRow[] {
+  const metaBySymbol = new Map(CURATED_COMPANIES.map((c) => [c.symbol, c]));
+  return rows
+    .filter((r) => {
+      const meta = metaBySymbol.get(r.symbol);
+      return meta ? matchesCategory(meta, category) : false;
+    })
+    .slice(0, MAX_ROWS)
+    .map((r, i) => ({ ...r, rank: i + 1 }));
 }
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const rawCat = (searchParams.get("category") || "ALL").toUpperCase();
-  const category: MarketCategory = (rawCat in CMC_URLS ? rawCat : "ALL") as MarketCategory;
-
-  const cached = cacheByCategory.get(category);
-  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
-    return NextResponse.json({
-      rows: cached.rows,
-      updatedAt: cached.updatedAt,
-      category,
-    });
-  }
-
-  const targetUrl = CMC_URLS[category];
+  const rawCat = (searchParams.get("category") || "ALL").toUpperCase() as MarketCategory;
+  const category: MarketCategory = VALID_CATEGORIES.includes(rawCat)
+    ? rawCat
+    : "ALL";
 
   try {
-    const res = await fetch(targetUrl, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-        Accept: "text/html,application/xhtml+xml",
-      },
-      next: { revalidate: 180 },
-    });
-
-    if (res.ok) {
-      const html = await res.text();
-      const parsed = parseCmcHtml(html);
-      if (parsed.length > 0) {
-        const updatedAt = new Date().toISOString();
-        cacheByCategory.set(category, { rows: parsed, updatedAt, timestamp: Date.now() });
-        return NextResponse.json({ rows: parsed, updatedAt, category });
+    if (!universeCache || Date.now() - universeCache.timestamp > CACHE_TTL_MS) {
+      const rows = await buildUniverse();
+      if (rows.length === 0) {
+        throw new Error("No quotes returned from Yahoo Finance");
       }
+      universeCache = {
+        rows,
+        updatedAt: new Date().toISOString(),
+        timestamp: Date.now(),
+      };
     }
-  } catch (err) {
-    console.warn("CompaniesMarketCap fetch failed, using fallback list:", err);
+
+    const ranked = rankForCategory(universeCache.rows, category);
+
+    return NextResponse.json({
+      rows: ranked,
+      updatedAt: universeCache.updatedAt,
+      category,
+      source: "Yahoo Finance",
+    });
+  } catch (error: unknown) {
+    console.error("Market Cap API error:", error);
+    if (universeCache) {
+      const ranked = rankForCategory(universeCache.rows, category);
+      return NextResponse.json({
+        rows: ranked,
+        updatedAt: universeCache.updatedAt,
+        category,
+        source: "Yahoo Finance",
+        stale: true,
+      });
+    }
+    return NextResponse.json(
+      {
+        rows: [],
+        error: "Market data is temporarily unavailable. Please try again shortly.",
+      },
+      { status: 502 }
+    );
   }
-
-  // Fallback if remote source is temporarily unreachable
-  const fallbackRows: MarketCapRow[] = CURATED_COMPANIES.filter((c) => {
-    if (category === "THAI") return c.countryCode === "TH";
-    if (category === "TECH") return c.sector === "Tech" || c.sector === "Telecom";
-    if (category === "FINANCE") return c.sector === "Finance";
-    if (category === "HEALTHCARE") return c.sector === "Healthcare";
-    if (category === "CONSUMER") return c.sector === "Consumer";
-    if (category === "ENERGY") return c.sector === "Energy" || c.sector === "Industrial";
-    return true;
-  })
-    .sort((a, b) => b.fallbackMarketCapUSD - a.fallbackMarketCapUSD)
-    .map((c, idx) => ({
-      rank: idx + 1,
-      symbol: c.symbol,
-      name: c.name,
-      country: c.country,
-      flag: c.flag,
-      marketCapUSD: c.fallbackMarketCapUSD,
-      priceUSD: c.fallbackPriceUSD ?? 100,
-      dayChangePercent: 0,
-    }));
-
-  return NextResponse.json({
-    rows: fallbackRows,
-    updatedAt: new Date().toISOString(),
-    category,
-  });
 }

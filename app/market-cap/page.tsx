@@ -24,7 +24,11 @@ const CATEGORIES: { id: MarketCategory; label: string; labelTh: string }[] = [
   { id: "ENERGY", label: "Energy", labelTh: "พลังงาน" },
 ];
 
-function formatCompactMarketCap(usdValue: number, currency: "USD" | "THB", exchangeRate: number): string {
+function formatCompactMarketCap(
+  usdValue: number,
+  currency: "USD" | "THB",
+  exchangeRate: number
+): string {
   const val = currency === "THB" ? usdValue * exchangeRate : usdValue;
   const sym = currency === "THB" ? "฿" : "$";
   if (val >= 1e12) return `${sym}${(val / 1e12).toFixed(3)} T`;
@@ -33,43 +37,7 @@ function formatCompactMarketCap(usdValue: number, currency: "USD" | "THB", excha
   return `${sym}${val.toLocaleString()}`;
 }
 
-function RankedLogo({ row }: { row: MarketCapRow }) {
-  const [failed, setFailed] = useState(false);
-  if (!row.logoUrl || failed) {
-    return <CompanyLogo symbol={row.symbol} name={row.name} size="md" />;
-  }
-  return (
-    <div className="w-9 h-9 rounded-xl shrink-0 relative overflow-hidden bg-card-bg/80 border border-border/80 flex items-center justify-center shadow-xs p-1">
-      <img
-        src={row.logoUrl}
-        alt={`${row.name} logo`}
-        className="w-full h-full object-contain rounded-md"
-        loading="lazy"
-        onError={() => setFailed(true)}
-      />
-    </div>
-  );
-}
-
-function Sparkline30d({ row }: { row: MarketCapRow }) {
-  const strokeColor = row.sparkUp ? "var(--profit)" : "var(--loss)";
-
-  if (row.sparkPath) {
-    return (
-      <svg width="116" height="32" viewBox="0 0 155 44" className="overflow-visible">
-        <path
-          d={row.sparkPath}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    );
-  }
-
-  const points = row.sparkline30d;
+function Sparkline30d({ points }: { points?: number[] }) {
   if (!points || points.length < 2) {
     return <span className="text-xs text-muted font-mono">—</span>;
   }
@@ -78,6 +46,8 @@ function Sparkline30d({ row }: { row: MarketCapRow }) {
   const min = Math.min(...points);
   const max = Math.max(...points);
   const span = max - min || 1;
+  const isUp = points[points.length - 1] >= points[0];
+  const strokeColor = isUp ? "var(--profit)" : "var(--loss)";
   const coords = points
     .map((p, idx) => {
       const x = (idx / (points.length - 1)) * (width - 4) + 2;
@@ -87,7 +57,12 @@ function Sparkline30d({ row }: { row: MarketCapRow }) {
     .join(" ");
 
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="overflow-visible">
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      className="overflow-visible"
+    >
       <polyline
         fill="none"
         stroke={strokeColor}
@@ -107,11 +82,15 @@ export default function MarketCapPage() {
   const { isInWatchlist, addToWatchlist, removeFromWatchlist } = useWatchlist();
 
   const [rows, setRows] = useState<MarketCapRow[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loadedCategory, setLoadedCategory] = useState<MarketCategory | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [category, setCategory] = useState<MarketCategory>("ALL");
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("marketCap");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
+
+  const isLoading = loadedCategory !== category;
 
   // Quick Trade Modal state
   const [tradeTarget, setTradeTarget] = useState<MarketCapRow | null>(null);
@@ -123,17 +102,21 @@ export default function MarketCapPage() {
 
   useEffect(() => {
     let active = true;
-    setIsLoading(true);
     fetch(`/api/market-cap?category=${encodeURIComponent(category)}`)
       .then((r) => r.json())
       .then((data) => {
-        if (active && Array.isArray(data.rows)) {
-          setRows(data.rows);
-        }
+        if (!active) return;
+        setRows(Array.isArray(data.rows) ? data.rows : []);
+        setUpdatedAt(data.updatedAt ?? null);
+        setLoadError(data.error ?? null);
       })
-      .catch(console.error)
+      .catch(() => {
+        if (!active) return;
+        setRows([]);
+        setLoadError("Could not load market data. Please try again.");
+      })
       .finally(() => {
-        if (active) setIsLoading(false);
+        if (active) setLoadedCategory(category);
       });
     return () => {
       active = false;
@@ -147,7 +130,8 @@ export default function MarketCapPage() {
       return (
         r.symbol.toLowerCase().includes(q) ||
         r.name.toLowerCase().includes(q) ||
-        r.country.toLowerCase().includes(q)
+        r.country.toLowerCase().includes(q) ||
+        r.sector.toLowerCase().includes(q)
       );
     });
 
@@ -168,7 +152,10 @@ export default function MarketCapPage() {
   );
 
   const maxMarketCapUSD = useMemo(
-    () => (filteredAndSorted.length > 0 ? Math.max(...filteredAndSorted.map((r) => r.marketCapUSD)) : 1),
+    () =>
+      filteredAndSorted.length > 0
+        ? Math.max(...filteredAndSorted.map((r) => r.marketCapUSD))
+        : 1,
     [filteredAndSorted]
   );
 
@@ -200,7 +187,11 @@ export default function MarketCapPage() {
             </span>
           </div>
           <p className="text-sm text-muted mt-1 font-medium">
-            Largest companies ranked by market capitalization · จัดอันดับบริษัทตามมูลค่าตลาดแบบเรียลไทม์
+            Largest companies ranked by market capitalization · จัดอันดับบริษัทตามมูลค่าตลาด
+          </p>
+          <p className="text-xs text-muted mt-0.5">
+            Source: Yahoo Finance (normalized to USD via live FX)
+            {updatedAt && ` · Updated ${new Date(updatedAt).toLocaleTimeString()}`}
           </p>
         </div>
       </div>
@@ -232,13 +223,14 @@ export default function MarketCapPage() {
           ) : (
             <div className="flex items-center justify-between mt-1">
               <div className="flex items-center gap-2.5 min-w-0">
-                <RankedLogo row={topCompany} />
+                <CompanyLogo symbol={topCompany.symbol} name={topCompany.name} size="sm" />
                 <div className="min-w-0">
                   <div className="text-base font-extrabold text-foreground truncate">
                     {topCompany.name}
                   </div>
                   <div className="text-xs font-mono text-muted">
-                    {topCompany.symbol} · {formatCompactMarketCap(topCompany.marketCapUSD, currency, exchangeRate)}
+                    {topCompany.symbol} ·{" "}
+                    {formatCompactMarketCap(topCompany.marketCapUSD, currency, exchangeRate)}
                   </div>
                 </div>
               </div>
@@ -295,7 +287,12 @@ export default function MarketCapPage() {
             stroke="currentColor"
             viewBox="0 0 24 24"
           >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+            />
           </svg>
           <input
             type="text"
@@ -315,7 +312,7 @@ export default function MarketCapPage() {
         </div>
       </div>
 
-      {/* Main Ranking Table (CompaniesMarketCap columns) */}
+      {/* Main Ranking Table */}
       <div className="glass-card rounded-2xl overflow-hidden border border-border/80">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
@@ -400,7 +397,11 @@ export default function MarketCapPage() {
               ) : filteredAndSorted.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted text-sm">
-                    No companies match &ldquo;{search}&rdquo;
+                    {loadError
+                      ? `${loadError} · ไม่สามารถโหลดข้อมูลได้ในขณะนี้`
+                      : search.trim()
+                      ? `No companies match “${search}”`
+                      : "No companies in this category"}
                   </td>
                 </tr>
               ) : (
@@ -408,7 +409,10 @@ export default function MarketCapPage() {
                   const isPositive = row.dayChangePercent >= 0;
                   const inPortfolio = ownedSymbols.has(row.symbol.toUpperCase());
                   const savedInWatchlist = isInWatchlist(row.symbol);
-                  const barPct = Math.max(3, Math.min(100, (row.marketCapUSD / maxMarketCapUSD) * 100));
+                  const barPct = Math.max(
+                    3,
+                    Math.min(100, (row.marketCapUSD / maxMarketCapUSD) * 100)
+                  );
                   const displayRank =
                     sortKey === "marketCap" && sortDir === "desc" && !search.trim()
                       ? row.rank
@@ -428,7 +432,7 @@ export default function MarketCapPage() {
                       {/* 2. Company Name + Logo + Ticker */}
                       <td className="py-3.5 px-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <RankedLogo row={row} />
+                          <CompanyLogo symbol={row.symbol} name={row.name} size="md" />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-bold text-foreground group-hover:text-accent transition-colors truncate">
@@ -440,8 +444,11 @@ export default function MarketCapPage() {
                                 </span>
                               )}
                             </div>
-                            <div className="text-xs font-mono font-semibold text-muted mt-0.5">
-                              {row.symbol}
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <span className="text-xs font-mono font-semibold text-muted">
+                                {row.symbol}
+                              </span>
+                              <span className="text-xs text-muted/70">· {row.sector}</span>
                             </div>
                           </div>
                         </div>
@@ -483,7 +490,7 @@ export default function MarketCapPage() {
                       {/* 6. Price (30 days) Sparkline */}
                       <td className="py-3.5 px-3 hidden md:table-cell">
                         <div className="flex items-center justify-center">
-                          <Sparkline30d row={row} />
+                          <Sparkline30d points={row.sparkline30d} />
                         </div>
                       </td>
 
@@ -557,13 +564,7 @@ export default function MarketCapPage() {
         onClose={() => setTradeTarget(null)}
         initialSymbol={tradeTarget?.symbol || ""}
         initialName={tradeTarget?.name || ""}
-        initialPrice={
-          tradeTarget
-            ? tradeTarget.symbol.toUpperCase().endsWith(".BK")
-              ? Number((tradeTarget.priceUSD * exchangeRate).toFixed(2))
-              : Number(tradeTarget.priceUSD.toFixed(2))
-            : undefined
-        }
+        initialPrice={tradeTarget ? Number(tradeTarget.nativePrice.toFixed(2)) : undefined}
         initialType="BUY"
       />
     </div>

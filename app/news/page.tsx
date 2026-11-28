@@ -106,39 +106,39 @@ export default function NewsPage() {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* 🌟 1. Standardized Page Header */}
+      {/* Page Header */}
       <div className="animate-fade-in-up opacity-0 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight gradient-text inline-block">
               Market News
             </h1>
-            <span className="px-2.5 py-1 rounded-full bg-accent/10 border border-accent/20 text-accent font-mono text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap shadow-sm">
-              <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse shrink-0" />
-              <span>{news.length} Articles</span>
+            <span className="px-2.5 py-1 rounded-full bg-accent/10 border border-accent/20 text-accent text-xs font-semibold inline-flex items-center shrink-0 whitespace-nowrap">
+              {news.length} Articles
             </span>
           </div>
           <p className="text-sm text-muted mt-1 font-medium">
-            Curated financial headlines & automated sentiment signal analysis for your active assets
+            Financial headlines & sentiment signals for your stocks · ข่าวหุ้นและสัญญาณบวก/ลบของหุ้นที่คุณติดตาม
           </p>
         </div>
 
-        <div className="text-xs font-mono font-bold px-3 py-1.5 rounded-xl bg-card-bg border border-border/80 text-muted shadow-sm flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-profit animate-pulse" />
-          <span>Tracking {allSymbols.length} portfolio & watchlist symbols</span>
+        <div className="text-xs font-mono font-semibold px-3 py-1.5 rounded-xl bg-card-bg border border-border/80 text-muted flex items-center gap-2">
+          <span>Tracking {allSymbols.length} symbols</span>
         </div>
       </div>
 
-      {/* 🌟 2. Hero KPI Sentiment & Coverage Cards (Matching Dashboard Style) */}
+      {/* Hero KPI Sentiment & Coverage Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* Card 1: Monitored Intelligence */}
-        <div className="p-5 rounded-2xl animate-fade-in-up opacity-0 relative overflow-hidden transition-all duration-300 group bg-gradient-to-br from-accent/15 via-card-bg to-purple-500/10 border border-accent/30 shadow-[0_4px_24px_rgba(99,102,241,0.12)] hover:border-accent/50 stagger-1">
-          <div className="absolute -top-12 -right-12 w-28 h-28 rounded-full blur-[40px] pointer-events-none bg-accent/25 opacity-50 group-hover:opacity-100 transition-opacity" />
-          <div className="flex items-center justify-between mb-3 relative z-10">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-foreground">
-              Market Intelligence Feed
-            </span>
-            <span className="p-2 rounded-xl border bg-accent/10 text-accent border-accent/20 group-hover:scale-105 transition-transform">
+        <div className="p-5 rounded-2xl animate-fade-in-up opacity-0 bg-gradient-to-br from-accent/12 via-card-bg to-purple-500/8 border border-accent/30 stagger-1">
+          <div className="flex items-start justify-between mb-3">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-foreground block">
+                News Coverage
+              </span>
+              <span className="text-xs text-muted">ข่าวที่รวบรวมล่าสุด</span>
+            </div>
+            <span className="p-2 rounded-xl border bg-accent/10 text-accent border-accent/20">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" />
                 <path d="M18 14h-8" />
@@ -147,63 +147,65 @@ export default function NewsPage() {
               </svg>
             </span>
           </div>
-          <div className="relative z-10">
-            <div className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums text-foreground flex items-baseline gap-2">
-              <span>{news.length}</span>
-              <span className="text-sm font-sans font-medium text-muted">Headlines Cached</span>
-            </div>
+          <div className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums text-foreground flex items-baseline gap-2">
+            <span>{news.length}</span>
+            <span className="text-sm font-sans font-medium text-muted">Headlines</span>
           </div>
-          <div className="relative z-10 mt-1.5 flex items-center gap-1.5 text-xs text-muted">
+          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
             <span>{portfolioCount} Portfolio · {watchlistCount} Watchlist</span>
           </div>
         </div>
 
         {/* Card 2: Bullish Momentum */}
-        <div className="glass-card p-5 rounded-2xl animate-fade-in-up opacity-0 relative overflow-hidden transition-all duration-300 group hover:border-border/80 stagger-2">
-          <div className="absolute -top-12 -right-12 w-28 h-28 rounded-full blur-[40px] pointer-events-none bg-profit/20 opacity-50 group-hover:opacity-100 transition-opacity" />
-          <div className="flex items-center justify-between mb-3 relative z-10">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
-              Bullish News Bias
-            </span>
-            <span className="p-2 rounded-xl border bg-profit/10 text-profit border-profit/20 group-hover:scale-105 transition-transform">
+        <div className="glass-card p-5 rounded-2xl animate-fade-in-up opacity-0 stagger-2">
+          <div className="flex items-start justify-between mb-3">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-muted block">
+                Bullish Signals
+              </span>
+              <span className="text-xs text-muted">สัดส่วนข่าวเชิงบวก</span>
+            </div>
+            <span className="p-2 rounded-xl border bg-profit/10 text-profit border-profit/20">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
                 <polyline points="17 6 23 6 23 12" />
               </svg>
             </span>
           </div>
-          <div className="relative z-10 flex items-baseline gap-2">
+          <div className="flex items-baseline gap-2">
             <span className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums text-profit">
               {bullishPercent}%
             </span>
-            <span className="text-sm font-sans font-semibold text-muted">Positive Signal</span>
+            <span className="text-sm font-sans font-semibold text-muted">Positive</span>
           </div>
-          <div className="relative z-10 mt-1.5 flex items-center gap-1.5 text-xs text-muted">
+          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
             <span className="font-mono font-bold text-profit">{bullishCount}</span> articles with bullish keywords
           </div>
         </div>
 
         {/* Card 3: Bearish & Risk Signals */}
-        <div className="glass-card p-5 rounded-2xl animate-fade-in-up opacity-0 relative overflow-hidden transition-all duration-300 group hover:border-border/80 stagger-3">
-          <div className="absolute -top-12 -right-12 w-28 h-28 rounded-full blur-[40px] pointer-events-none bg-loss/15 opacity-50 group-hover:opacity-100 transition-opacity" />
-          <div className="flex items-center justify-between mb-3 relative z-10">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
-              Risk & Bearish Bias
-            </span>
-            <span className="p-2 rounded-xl border bg-loss/10 text-loss border-loss/20 group-hover:scale-105 transition-transform">
+        <div className="glass-card p-5 rounded-2xl animate-fade-in-up opacity-0 stagger-3">
+          <div className="flex items-start justify-between mb-3">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-muted block">
+                Bearish Signals
+              </span>
+              <span className="text-xs text-muted">สัดส่วนข่าวเชิงลบ / ความเสี่ยง</span>
+            </div>
+            <span className="p-2 rounded-xl border bg-loss/10 text-loss border-loss/20">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="23 18 13.5 8.5 8.5 13.5 1 6" />
                 <polyline points="17 18 23 18 23 12" />
               </svg>
             </span>
           </div>
-          <div className="relative z-10 flex items-baseline gap-2">
+          <div className="flex items-baseline gap-2">
             <span className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums text-loss">
               {bearishPercent}%
             </span>
-            <span className="text-sm font-sans font-semibold text-muted">Cautious Bias</span>
+            <span className="text-sm font-sans font-semibold text-muted">Cautious</span>
           </div>
-          <div className="relative z-10 mt-1.5 flex items-center gap-1.5 text-xs text-muted">
+          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
             <span>{bearishCount} bearish · {neutralCount} neutral articles</span>
           </div>
         </div>
@@ -304,7 +306,7 @@ export default function NewsPage() {
                   <CompanyLogo symbol={item.symbol} size="sm" className="rounded-lg" />
                   <div>
                     <span className="text-xs font-bold text-accent font-mono">{item.symbol}</span>
-                    <span className={`ml-2 text-[10px] px-2 py-0.5 rounded-md font-mono font-bold uppercase border ${
+                    <span className={`ml-2 text-xs px-2 py-0.5 rounded-md font-mono font-semibold border ${
                       item.source === "PORTFOLIO"
                         ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
                         : "bg-blue-500/10 text-blue-400 border-blue-500/20"
@@ -332,8 +334,8 @@ export default function NewsPage() {
 
               {/* Footer */}
               <div className="flex items-center justify-between mt-auto pt-2 border-t border-border/40 relative z-10">
-                <span className="text-[11px] text-muted font-medium truncate max-w-[65%]">{item.publisher}</span>
-                <span className="text-[10px] font-mono text-muted/80">{timeAgo(item.providerPublishTime)}</span>
+                <span className="text-xs text-muted font-medium truncate max-w-[65%]">{item.publisher}</span>
+                <span className="text-xs font-mono text-muted/80">{timeAgo(item.providerPublishTime)}</span>
               </div>
             </a>
           ))}

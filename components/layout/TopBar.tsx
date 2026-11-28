@@ -20,19 +20,32 @@ interface SearchResult {
   exchange: string;
 }
 
+interface YahooSearchQuote {
+  symbol: string;
+  shortname?: string;
+  longname?: string;
+  quoteType?: string;
+  exchange?: string;
+  exchDisp?: string;
+}
+
 export default function TopBar() {
   const router = useRouter();
   const pathname = usePathname();
   const currentNav = NAV_ITEMS.find((item) => isNavActive(pathname, item.href));
-  const { user, openAuthModal, signOut, isConfigured } = useAuth();
+  const { user, openAuthModal, signOut } = useAuth();
   const { syncStatus } = useTransactions();
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [loadedQuery, setLoadedQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+
+  const trimmedDebounced = debouncedQuery.trim();
+  const isLoading = Boolean(trimmedDebounced) && loadedQuery !== trimmedDebounced;
+  const visibleResults = trimmedDebounced ? results : [];
 
   // 🚀 Quick Trade Modal State
   const [tradeModalOpen, setTradeModalOpen] = useState(false);
@@ -85,51 +98,52 @@ export default function TopBar() {
 
   // Fetch results when debounced query changes
   useEffect(() => {
-    if (!debouncedQuery.trim()) {
-      setResults([]);
-      setIsLoading(false);
-      return;
-    }
+    if (!trimmedDebounced) return;
 
+    let active = true;
     const fetchResults = async () => {
-      setIsLoading(true);
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(debouncedQuery)}`);
+        const res = await fetch(`/api/search?q=${encodeURIComponent(trimmedDebounced)}`);
         if (!res.ok) {
-          setResults([]);
+          if (active) setResults([]);
           return;
         }
         const data = await res.json();
-        
-        const mappedResults: SearchResult[] = (data.quotes || []).map((quote: any) => {
-          let type: AssetType = "OTHER";
-          
-          if (quote.quoteType === "MUTUALFUND") {
-            type = "MUTUAL_FUND";
-          } else if (quote.exchange === "SET" || quote.symbol?.endsWith(".BK")) {
-            type = "TH_STOCK";
-          } else if (quote.quoteType === "EQUITY" || quote.quoteType === "ETF") {
-            type = "US_STOCK";
+
+        const mappedResults: SearchResult[] = ((data.quotes || []) as YahooSearchQuote[]).map(
+          (quote) => {
+            let type: AssetType = "OTHER";
+
+            if (quote.quoteType === "MUTUALFUND") {
+              type = "MUTUAL_FUND";
+            } else if (quote.exchange === "SET" || quote.symbol?.endsWith(".BK")) {
+              type = "TH_STOCK";
+            } else if (quote.quoteType === "EQUITY" || quote.quoteType === "ETF") {
+              type = "US_STOCK";
+            }
+
+            return {
+              symbol: quote.symbol,
+              name: quote.shortname || quote.longname || quote.symbol,
+              type,
+              exchange: quote.exchDisp || quote.exchange || "",
+            };
           }
+        );
 
-          return {
-            symbol: quote.symbol,
-            name: quote.shortname || quote.longname || quote.symbol,
-            type,
-            exchange: quote.exchDisp || quote.exchange || "",
-          };
-        });
-
-        setResults(mappedResults);
-      } catch (error) {
-        setResults([]);
+        if (active) setResults(mappedResults);
+      } catch {
+        if (active) setResults([]);
       } finally {
-        setIsLoading(false);
+        if (active) setLoadedQuery(trimmedDebounced);
       }
     };
 
     fetchResults();
-  }, [debouncedQuery]);
+    return () => {
+      active = false;
+    };
+  }, [trimmedDebounced]);
 
   const getBadgeClass = (type: AssetType) => {
     switch (type) {
@@ -262,16 +276,16 @@ export default function TopBar() {
           </div>
 
           {/* Search Dropdown - Spans full width comfortably on mobile */}
-          {isOpen && (debouncedQuery.trim() || isLoading) && (
+          {isOpen && (trimmedDebounced || isLoading) && (
             <div className="fixed left-3 right-3 sm:absolute sm:left-0 sm:right-0 top-16 sm:top-full mt-1.5 sm:mt-2 max-w-[calc(100vw-1.5rem)] sm:max-w-xl rounded-2xl border border-border/80 bg-card-bg/95 backdrop-blur-2xl shadow-2xl overflow-hidden z-50 animate-fade-in-up">
               {isLoading ? (
                 <div className="flex items-center justify-center p-6 text-sm text-muted">
                   <div className="w-5 h-5 border-2 border-accent border-t-transparent rounded-full animate-spin mr-2" />
                   Searching global assets...
                 </div>
-              ) : results.length > 0 ? (
+              ) : visibleResults.length > 0 ? (
                 <div className="max-h-[380px] overflow-y-auto divide-y divide-border/40 custom-scrollbar">
-                  {results.map((item) => (
+                  {visibleResults.map((item) => (
                     <div
                       key={item.symbol}
                       onClick={() => {
@@ -329,8 +343,10 @@ export default function TopBar() {
 
         {/* Portfolio Switcher, Currency Switcher & User Auth Section */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-1 sm:ml-4">
-          {/* Portfolio page has its own prominent switcher — avoid showing two */}
-          {!isNavActive(pathname, "/portfolio") && <PortfolioSwitcher variant="dropdown" />}
+          {/* Portfolio & Transactions pages have their own prominent switcher — avoid showing two */}
+          {!isNavActive(pathname, "/portfolio") && !isNavActive(pathname, "/transactions") && (
+            <PortfolioSwitcher variant="dropdown" />
+          )}
           <CurrencySwitcher />
 
           {/* User Auth Profile Dropdown */}

@@ -142,86 +142,84 @@ export default function WatchlistPage() {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* 🌟 1. Standardized Page Header & Add Form */}
+      {/* Page Header & Add Form */}
       <div className="animate-fade-in-up opacity-0 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight gradient-text inline-block">
               Watchlist
             </h1>
-            <span className="px-2.5 py-1 rounded-full bg-accent/10 border border-accent/20 text-accent font-mono text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap shadow-sm">
-              <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse shrink-0" />
-              <span>{watchlist.length} {watchlist.length === 1 ? "Asset" : "Assets"}</span>
+            <span className="px-2.5 py-1 rounded-full bg-accent/10 border border-accent/20 text-accent text-xs font-semibold inline-flex items-center shrink-0 whitespace-nowrap">
+              {watchlist.length} {watchlist.length === 1 ? "Asset" : "Assets"}
             </span>
           </div>
           <p className="text-sm text-muted mt-1 font-medium">
-            Live quotes, 7-day sparkline momentum & automated buy price target alerts
+            Live quotes, 7-day trend & buy target alerts · ราคาหุ้น แนวโน้ม 7 วัน และแจ้งเตือนราคาเป้าหมาย
           </p>
         </div>
-        
+
         {/* Quick Add Form */}
         <form onSubmit={handleAddSymbol} className="flex items-center gap-2 w-full sm:w-auto">
           <div className="relative flex-1 sm:flex-initial">
-             <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-               <circle cx="11" cy="11" r="8" />
-               <line x1="21" y1="21" x2="16.65" y2="16.65" />
-             </svg>
-             <input 
-               type="text" 
-               placeholder="Add ticker (e.g. NVDA, PTT.BK)..." 
-               className="pl-9 pr-3 py-2.5 bg-card-bg border border-border/80 rounded-xl text-sm font-medium text-foreground outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 w-full sm:w-[220px] md:w-[260px] transition-all shadow-sm"
-               value={newSymbol}
-               onChange={e => setNewSymbol(e.target.value)}
-             />
+            <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              type="text"
+              placeholder="Add ticker (e.g. NVDA, PTT.BK)..."
+              className="pl-9 pr-3 py-2.5 bg-card-bg border border-border/80 rounded-xl text-sm font-medium text-foreground outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 w-full sm:w-[220px] md:w-[260px] transition-all shadow-sm"
+              value={newSymbol}
+              onChange={(e) => setNewSymbol(e.target.value)}
+            />
           </div>
-          <button 
-            type="submit" 
-            className="btn-shine-sweep px-4 py-2.5 bg-gradient-to-r from-accent to-purple-500 hover:from-accent/90 hover:to-purple-500/90 text-white font-semibold text-sm rounded-xl transition-all shadow-lg shadow-accent/25 hover:shadow-accent/40 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0" 
+          <button
+            type="submit"
+            className="px-4 py-2.5 bg-accent hover:bg-accent/90 text-white font-semibold text-sm rounded-xl transition-colors shadow-md shadow-accent/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
             disabled={!newSymbol.trim()}
           >
-            + Add
+            + Add · เพิ่ม
           </button>
         </form>
       </div>
 
-      {/* 🌟 2. Hero KPI Cards Grid (Matching Dashboard Style) */}
+      {/* Hero KPI Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* Card 1: Tracked Assets */}
-        <div className="p-5 rounded-2xl animate-fade-in-up opacity-0 relative overflow-hidden transition-all duration-300 group bg-gradient-to-br from-accent/15 via-card-bg to-purple-500/10 border border-accent/30 shadow-[0_4px_24px_rgba(99,102,241,0.12)] hover:border-accent/50 stagger-1">
-          <div className="absolute -top-12 -right-12 w-28 h-28 rounded-full blur-[40px] pointer-events-none bg-accent/25 opacity-50 group-hover:opacity-100 transition-opacity" />
-          <div className="flex items-center justify-between mb-3 relative z-10">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-foreground">
-              Monitored Securities
-            </span>
-            <span className="p-2 rounded-xl border bg-accent/10 text-accent border-accent/20 group-hover:scale-105 transition-transform">
+        <div className="p-5 rounded-2xl animate-fade-in-up opacity-0 bg-gradient-to-br from-accent/12 via-card-bg to-purple-500/8 border border-accent/30 stagger-1">
+          <div className="flex items-start justify-between mb-3">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-foreground block">
+                Monitored Securities
+              </span>
+              <span className="text-xs text-muted">หุ้นที่ติดตามอยู่</span>
+            </div>
+            <span className="p-2 rounded-xl border bg-accent/10 text-accent border-accent/20">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
               </svg>
             </span>
           </div>
-          <div className="relative z-10">
-            <div className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums text-foreground flex items-baseline gap-2">
-              <span>{watchlist.length}</span>
-              <span className="text-sm font-sans font-medium text-muted">Stocks & ETFs</span>
-            </div>
+          <div className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums text-foreground flex items-baseline gap-2">
+            <span>{watchlist.length}</span>
+            <span className="text-sm font-sans font-medium text-muted">Stocks & ETFs</span>
           </div>
-          <div className="relative z-10 mt-1.5 flex items-center gap-1.5 text-xs text-muted">
+          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
             <span className="font-mono font-bold text-accent">{targetSetCount}</span> active buy targets set
           </div>
         </div>
 
         {/* Card 2: Top 24h Performer */}
-        <div className="glass-card p-5 rounded-2xl animate-fade-in-up opacity-0 relative overflow-hidden transition-all duration-300 group hover:border-border/80 stagger-2">
-          <div className={cn(
-            "absolute -top-12 -right-12 w-28 h-28 rounded-full blur-[40px] pointer-events-none opacity-50 group-hover:opacity-100 transition-opacity",
-            topMover && topMover.dayChangePercent >= 0 ? "bg-profit/20" : "bg-loss/20"
-          )} />
-          <div className="flex items-center justify-between mb-3 relative z-10">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
-              Top 24h Momentum
-            </span>
+        <div className="glass-card p-5 rounded-2xl animate-fade-in-up opacity-0 stagger-2">
+          <div className="flex items-start justify-between mb-3">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-muted block">
+                Top 24h Momentum
+              </span>
+              <span className="text-xs text-muted">เคลื่อนไหวเด่นวันนี้</span>
+            </div>
             <span className={cn(
-              "p-2 rounded-xl border group-hover:scale-105 transition-transform",
+              "p-2 rounded-xl border",
               topMover && topMover.dayChangePercent >= 0
                 ? "bg-profit/10 text-profit border-profit/20"
                 : "bg-loss/10 text-loss border-loss/20"
@@ -232,7 +230,7 @@ export default function WatchlistPage() {
               </svg>
             </span>
           </div>
-          <div className="relative z-10">
+          <div>
             {topMover ? (
               <div className="flex items-baseline gap-2">
                 <span className="text-xl sm:text-2xl font-extrabold font-mono text-foreground">
@@ -249,41 +247,41 @@ export default function WatchlistPage() {
               <div className="text-2xl font-bold font-mono text-muted">—</div>
             )}
           </div>
-          <div className="relative z-10 mt-1.5 flex items-center justify-between text-xs text-muted truncate">
+          <div className="mt-1.5 flex items-center justify-between text-xs text-muted truncate">
             <span>{topMover ? topMover.name || "Leader of watchlist" : "Add symbols to see movers"}</span>
           </div>
         </div>
 
         {/* Card 3: Target Alerts & Opportunities */}
-        <div className="glass-card p-5 rounded-2xl animate-fade-in-up opacity-0 relative overflow-hidden transition-all duration-300 group hover:border-border/80 stagger-3">
-          <div className="absolute -top-12 -right-12 w-28 h-28 rounded-full blur-[40px] pointer-events-none bg-emerald-500/15 opacity-50 group-hover:opacity-100 transition-opacity" />
-          <div className="flex items-center justify-between mb-3 relative z-10">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
-              Buy Target Opportunities
-            </span>
-            <span className="p-2 rounded-xl border bg-emerald-500/10 text-emerald-500 border-emerald-500/20 group-hover:scale-105 transition-transform">
+        <div className="glass-card p-5 rounded-2xl animate-fade-in-up opacity-0 stagger-3">
+          <div className="flex items-start justify-between mb-3">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-muted block">
+                Buy Target Alerts
+              </span>
+              <span className="text-xs text-muted">แตะราคาเป้าหมาย</span>
+            </div>
+            <span className="p-2 rounded-xl border bg-emerald-500/10 text-emerald-500 border-emerald-500/20">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10" />
                 <path d="m9 12 2 2 4-4" />
               </svg>
             </span>
           </div>
-          <div className="relative z-10">
-            <div className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums text-foreground flex items-baseline gap-2">
-              <span className={targetsHitCount > 0 ? "text-emerald-400" : "text-foreground"}>
-                {targetsHitCount}
-              </span>
-              <span className="text-sm font-sans font-medium text-muted">At or Below Target</span>
-            </div>
+          <div className="text-2xl sm:text-3xl font-extrabold font-mono tracking-tight tabular-nums text-foreground flex items-baseline gap-2">
+            <span className={targetsHitCount > 0 ? "text-emerald-400" : "text-foreground"}>
+              {targetsHitCount}
+            </span>
+            <span className="text-sm font-sans font-medium text-muted">At or Below Target</span>
           </div>
-          <div className="relative z-10 mt-1.5 flex items-center gap-1.5 text-xs text-muted">
+          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
             <span className={cn(
-              "px-1.5 py-0.2 rounded text-[10px] font-mono font-bold uppercase border",
+              "px-2 py-0.5 rounded text-xs font-mono font-bold border",
               targetsHitCount > 0
                 ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
                 : "bg-muted-bg text-muted border-border/60"
             )}>
-              {targetsHitCount > 0 ? "Action Recommended" : "Within Normal Range"}
+              {targetsHitCount > 0 ? "Target Hit" : "Normal Range"}
             </span>
           </div>
         </div>
@@ -311,7 +309,7 @@ export default function WatchlistPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-border/60 text-[11px] uppercase tracking-wider text-muted font-semibold bg-muted-bg/30">
+                <tr className="border-b border-border/60 text-xs uppercase tracking-wider text-muted font-semibold bg-muted-bg/30">
                   <th className="py-3 px-4">Asset</th>
                   <th className="py-3 px-4">7D Trend</th>
                   <th className="py-3 px-4 text-right">Price</th>
