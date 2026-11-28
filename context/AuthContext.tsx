@@ -157,11 +157,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     if (typeof window !== "undefined") {
       try {
-        localStorage.removeItem("stockwise_transactions");
-        localStorage.removeItem("stockwise_portfolios");
-        localStorage.removeItem("stockwise_watchlist");
-        localStorage.removeItem("stockwise_active_portfolio_id");
-      } catch (e) {}
+        const keysToRemove: string[] = [
+          "stockwise_transactions",
+          "stockwise_portfolios",
+          "stockwise_watchlist",
+          "stockwise_active_portfolio_id",
+        ];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith("stockwise_user_") || k.startsWith("stockwise_synced_ids_"))) {
+            keysToRemove.push(k);
+          }
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
+      } catch {}
     }
     setUser(null);
     setSession(null);

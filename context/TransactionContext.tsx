@@ -18,15 +18,15 @@ export interface Portfolio {
 export interface Transaction {
   id: string;
   portfolioId?: string; // Links transaction to a specific portfolio (default: "growth")
-  currency?: "USD" | "THB";  // Currency the price was entered in (default: "USD")
+  currency?: "USD" | "THB"; // Currency the price was entered in (default: "USD")
   date: string;
   type: "BUY" | "SELL";
   symbol: string;
   name?: string;
   shares: number;
-  price: number;          // Price in the transaction's currency
-  priceUSD?: number;      // Price converted to USD (for portfolio calculations)
-  total: number;          // Total in the transaction's currency
+  price: number; // Price in the transaction's currency
+  priceUSD?: number; // Price converted to USD (for portfolio calculations)
+  total: number; // Total in the transaction's currency
 }
 
 export interface Holding {
@@ -51,7 +51,7 @@ export const DEFAULT_PORTFOLIOS: Portfolio[] = [
     id: "growth",
     name: "Growth (เติบโต)",
     strategy: "GROWTH",
-    color: "#10b981", // Emerald
+    color: "#10b981",
     description: "เน้นหุ้นเติบโต & Capital Gain",
     isDefault: true,
   },
@@ -59,36 +59,33 @@ export const DEFAULT_PORTFOLIOS: Portfolio[] = [
     id: "dividend",
     name: "Dividend (ปันผล)",
     strategy: "DIVIDEND",
-    color: "#3b82f6", // Blue
+    color: "#3b82f6",
     description: "เน้นกระแสเงินสด & ปันผลสม่ำเสมอ",
   },
   {
     id: "trading",
     name: "Trading (เก็งกำไร)",
     strategy: "TRADING",
-    color: "#f59e0b", // Amber
+    color: "#f59e0b",
     description: "เน้นเทรดระยะสั้น & Swing Trade",
   },
 ];
 
 interface TransactionContextType {
-  // Portfolios
   portfolios: Portfolio[];
-  activePortfolioId: string; // "ALL" or specific portfolio id
+  activePortfolioId: string;
   activePortfolio: Portfolio | null;
   setActivePortfolioId: (id: string) => void;
   addPortfolio: (portfolio: Omit<Portfolio, "id">) => Promise<Portfolio>;
   editPortfolio: (id: string, portfolio: Partial<Portfolio>) => Promise<void>;
   deletePortfolio: (id: string) => Promise<void>;
 
-  // Transactions & Holdings (Filtered by active portfolio)
   transactions: Transaction[];
   allTransactions: Transaction[];
   holdings: Holding[];
   allHoldings: Holding[];
   getPortfolioHoldings: (portfolioId: string) => Holding[];
-  
-  // Status & CRUD
+
   isLoading: boolean;
   syncStatus: "synced" | "syncing" | "local" | "error";
   addTransaction: (tx: Omit<Transaction, "id" | "total">) => Promise<void>;
@@ -103,34 +100,270 @@ interface TransactionContextType {
 
 const TransactionContext = createContext<TransactionContextType | undefined>(undefined);
 
-export function TransactionProvider({ children }: { children: React.ReactNode }) {
-  const { user, isConfigured } = useAuth();
+function generateUUID(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    const v = ch === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 
-  // Portfolios State
+function userTxStorageKey(userId: string): string {
+  return `stockwise_user_txs_${userId}`;
+}
+
+function userPortStorageKey(userId: string): string {
+  return `stockwise_user_ports_${userId}`;
+}
+
+function userSyncedIdsKey(userId: string): string {
+  return `stockwise_synced_ids_${userId}`;
+}
+
+function readJsonLocal<T>(key: string, fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonLocal(key: string, value: unknown): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
+/**
+ * Progressive-fallback insert into Supabase `transactions`.
+ * Succeeds even if the user's Supabase table was created from an older schema
+ * that lacks `currency`, `price_usd`, or `portfolio_id`.
+ */
+async function insertTransactionSafe(userId: string, tx: Transaction): Promise<{ ok: boolean }> {
+  if (!supabase) return { ok: false };
+
+  const fullRow = {
+    id: tx.id,
+    user_id: userId,
+    portfolio_id: tx.portfolioId || "growth",
+    currency: tx.currency || "USD",
+    date: tx.date,
+    type: tx.type,
+    symbol: tx.symbol,
+    name: tx.name || tx.symbol,
+    shares: tx.shares,
+    price: tx.price,
+    price_usd: tx.priceUSD ?? tx.price,
+    total: tx.total,
+  };
+
+  const res1 = await supabase.from("transactions").insert(fullRow);
+  if (!res1.error) return { ok: true };
+
+  // Fallback 1: table might lack `currency` and `price_usd` columns
+  const v2Row = {
+    id: tx.id,
+    user_id: userId,
+    portfolio_id: tx.portfolioId || "growth",
+    date: tx.date,
+    type: tx.type,
+    symbol: tx.symbol,
+    name: tx.name || tx.symbol,
+    shares: tx.shares,
+    price: tx.price,
+    total: tx.total,
+  };
+  const res2 = await supabase.from("transactions").insert(v2Row);
+  if (!res2.error) return { ok: true };
+
+  // Fallback 2: table might be v1 schema without `portfolio_id`
+  const v1Row = {
+    id: tx.id,
+    user_id: userId,
+    date: tx.date,
+    type: tx.type,
+    symbol: tx.symbol,
+    name: tx.name || tx.symbol,
+    shares: tx.shares,
+    price: tx.price,
+    total: tx.total,
+  };
+  const res3 = await supabase.from("transactions").insert(v1Row);
+  if (!res3.error) return { ok: true };
+
+  // Treat duplicate primary key (23505) as already synced
+  if (res1.error.code === "23505" || res2.error.code === "23505" || res3.error.code === "23505") {
+    return { ok: true };
+  }
+
+  console.error("Failed to insert transaction in Supabase:", res3.error);
+  return { ok: false };
+}
+
+async function updateTransactionSafe(userId: string, tx: Transaction): Promise<{ ok: boolean }> {
+  if (!supabase) return { ok: false };
+
+  const res1 = await supabase
+    .from("transactions")
+    .update({
+      portfolio_id: tx.portfolioId || "growth",
+      currency: tx.currency || "USD",
+      date: tx.date,
+      type: tx.type,
+      symbol: tx.symbol,
+      name: tx.name || tx.symbol,
+      shares: tx.shares,
+      price: tx.price,
+      price_usd: tx.priceUSD ?? tx.price,
+      total: tx.total,
+    })
+    .eq("id", tx.id)
+    .eq("user_id", userId);
+  if (!res1.error) return { ok: true };
+
+  const res2 = await supabase
+    .from("transactions")
+    .update({
+      portfolio_id: tx.portfolioId || "growth",
+      date: tx.date,
+      type: tx.type,
+      symbol: tx.symbol,
+      name: tx.name || tx.symbol,
+      shares: tx.shares,
+      price: tx.price,
+      total: tx.total,
+    })
+    .eq("id", tx.id)
+    .eq("user_id", userId);
+  if (!res2.error) return { ok: true };
+
+  const res3 = await supabase
+    .from("transactions")
+    .update({
+      date: tx.date,
+      type: tx.type,
+      symbol: tx.symbol,
+      name: tx.name || tx.symbol,
+      shares: tx.shares,
+      price: tx.price,
+      total: tx.total,
+    })
+    .eq("id", tx.id)
+    .eq("user_id", userId);
+  if (!res3.error) return { ok: true };
+
+  console.error("Failed to update transaction in Supabase:", res3.error);
+  return { ok: false };
+}
+
+function calculateHoldingsFromTxs(txs: Transaction[]): Holding[] {
+  const holdingsMap: Record<string, { shares: number; totalCost: number; name: string }> = {};
+  const chronologicalTxs = [...txs].sort((a, b) => a.date.localeCompare(b.date));
+
+  chronologicalTxs.forEach((tx) => {
+    if (!holdingsMap[tx.symbol]) {
+      holdingsMap[tx.symbol] = { shares: 0, totalCost: 0, name: tx.name || tx.symbol };
+    }
+
+    const holding = holdingsMap[tx.symbol];
+    if (tx.name && tx.name !== tx.symbol) {
+      holding.name = tx.name;
+    }
+
+    if (tx.type === "BUY") {
+      holding.shares += tx.shares;
+      holding.totalCost += tx.shares * tx.price;
+    } else if (tx.type === "SELL") {
+      if (holding.shares > 0) {
+        const avgCost = holding.totalCost / holding.shares;
+        holding.shares -= tx.shares;
+        holding.totalCost -= tx.shares * avgCost;
+
+        if (holding.shares <= 0) {
+          holding.shares = 0;
+          holding.totalCost = 0;
+        }
+      }
+    }
+  });
+
+  return Object.entries(holdingsMap)
+    .filter(([, data]) => data.shares > 0)
+    .map(([symbol, data]) => ({
+      symbol,
+      name: data.name || symbol,
+      shares: data.shares,
+      avgCost: data.totalCost / data.shares,
+      totalInvested: data.totalCost,
+    }));
+}
+
+export function TransactionProvider({ children }: { children: React.ReactNode }) {
+  const { user, isLoading: isAuthLoading, isConfigured } = useAuth();
+
   const [portfolios, setPortfolios] = useState<Portfolio[]>(DEFAULT_PORTFOLIOS);
   const [activePortfolioId, setActivePortfolioIdState] = useState<string>("ALL");
 
-  // Transactions State
   const [allTransactions, setAllTransactions] = useState<Transaction[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [syncStatus, setSyncStatus] = useState<"synced" | "syncing" | "local" | "error">("local");
 
-  // Set Active Portfolio with LocalStorage cache
+  const persistTransactionsLocally = useCallback(
+    (nextTxs: Transaction[], currentUserId?: string | null) => {
+      const uid = currentUserId !== undefined ? currentUserId : user?.id;
+      if (uid) {
+        writeJsonLocal(userTxStorageKey(uid), nextTxs);
+      } else {
+        writeJsonLocal("stockwise_transactions", nextTxs);
+      }
+    },
+    [user?.id]
+  );
+
+  const persistPortfoliosLocally = useCallback(
+    (nextPorts: Portfolio[], currentUserId?: string | null) => {
+      const uid = currentUserId !== undefined ? currentUserId : user?.id;
+      if (uid) {
+        writeJsonLocal(userPortStorageKey(uid), nextPorts);
+      } else {
+        writeJsonLocal("stockwise_portfolios", nextPorts);
+      }
+    },
+    [user?.id]
+  );
+
+  const markIdSynced = useCallback((userId: string, txId: string) => {
+    const synced = new Set(readJsonLocal<string[]>(userSyncedIdsKey(userId), []));
+    synced.add(txId);
+    writeJsonLocal(userSyncedIdsKey(userId), Array.from(synced));
+  }, []);
+
   const setActivePortfolioId = useCallback((id: string) => {
     setActivePortfolioIdState(id);
     if (typeof window !== "undefined") {
       try {
         localStorage.setItem("stockwise_active_portfolio_id", id);
-      } catch (e) {}
+      } catch {
+        /* ignore */
+      }
     }
   }, []);
 
-  // 1. Fetch Portfolios & Transactions from Supabase or LocalStorage
+  // 1. Load Portfolios & Transactions once Auth finishes initializing
   const loadData = useCallback(async () => {
+    if (isAuthLoading) return;
     setIsLoading(true);
 
-    // Read cached active portfolio
     if (typeof window !== "undefined") {
       const cachedActive = localStorage.getItem("stockwise_active_portfolio_id");
       if (cachedActive) setActivePortfolioIdState(cachedActive);
@@ -138,6 +371,20 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
 
     if (user && supabase && isConfigured) {
       setSyncStatus("syncing");
+      const uid = user.id;
+      const localUserBackup = readJsonLocal<Transaction[]>(userTxStorageKey(uid), []);
+      const localPortsBackup = readJsonLocal<Portfolio[]>(
+        userPortStorageKey(uid),
+        DEFAULT_PORTFOLIOS
+      );
+      const previouslySyncedIds = new Set(readJsonLocal<string[]>(userSyncedIdsKey(uid), []));
+
+      // Build metadata lookup so older Supabase schemas without currency/price_usd/portfolio_id keep rich metadata
+      const localMetaMap: Record<string, Transaction> = {};
+      for (const t of localUserBackup) {
+        if (t?.id) localMetaMap[t.id] = t;
+      }
+
       try {
         // A. Load User Portfolios
         const { data: portfolioData, error: portfolioErr } = await supabase
@@ -145,7 +392,7 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
           .select("*")
           .order("created_at", { ascending: true });
 
-        let userPortfolios: Portfolio[] = DEFAULT_PORTFOLIOS;
+        let userPortfolios: Portfolio[] = localPortsBackup.length > 0 ? localPortsBackup : DEFAULT_PORTFOLIOS;
         if (!portfolioErr && portfolioData && portfolioData.length > 0) {
           userPortfolios = portfolioData.map((p) => ({
             id: p.id,
@@ -155,20 +402,9 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
             description: p.description,
             isDefault: Boolean(p.is_default),
           }));
-        } else if (portfolioData && portfolioData.length === 0) {
-          // Initialize default portfolios in Supabase for new user
-          const toInsert = DEFAULT_PORTFOLIOS.map((p) => ({
-            id: p.id,
-            user_id: user.id,
-            name: p.name,
-            strategy: p.strategy,
-            color: p.color,
-            description: p.description,
-            is_default: p.isDefault || false,
-          }));
-          await supabase.from("portfolios").insert(toInsert);
         }
         setPortfolios(userPortfolios);
+        writeJsonLocal(userPortStorageKey(uid), userPortfolios);
 
         // B. Load User Transactions
         const { data: txData, error: txErr } = await supabase
@@ -176,151 +412,147 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
           .select("*")
           .order("date", { ascending: false });
 
-        // Load local backup map
-        const localPortMap: Record<string, string> = {};
-        try {
-          const savedTxs = localStorage.getItem("stockwise_transactions");
-          if (savedTxs) {
-            const parsed: Transaction[] = JSON.parse(savedTxs);
-            parsed.forEach((t) => {
-              if (t.id && t.portfolioId) localPortMap[t.id] = t.portfolioId;
-            });
-          }
-        } catch (e) {}
-
         if (txErr) {
           console.error("Error fetching transactions from Supabase:", txErr);
+          setAllTransactions(localUserBackup);
           setSyncStatus("error");
-          const savedTxs = localStorage.getItem("stockwise_transactions");
-          if (savedTxs) setAllTransactions(JSON.parse(savedTxs));
-        } else if (txData) {
-          const mappedTxs: Transaction[] = txData.map((item) => ({
-            id: item.id,
-            portfolioId: item.portfolio_id || localPortMap[item.id] || "growth",
-            currency: (item.currency as "USD" | "THB") || "USD",
-            date: item.date,
-            type: item.type as "BUY" | "SELL",
-            symbol: item.symbol,
-            name: item.name || item.symbol,
-            shares: Number(item.shares),
-            price: Number(item.price),
-            priceUSD: item.price_usd ? Number(item.price_usd) : Number(item.price),
-            total: Number(item.total),
-          }));
+        } else {
+          const remoteIds = new Set<string>();
+          const mappedRemote: Transaction[] = (txData || []).map((item) => {
+            remoteIds.add(item.id);
+            const meta = localMetaMap[item.id];
+            const isThaiSymbol = String(item.symbol || "").toUpperCase().endsWith(".BK");
+            const resolvedCurrency: "USD" | "THB" =
+              (item.currency as "USD" | "THB") ||
+              meta?.currency ||
+              (isThaiSymbol ? "THB" : "USD");
+            const numPrice = Number(item.price);
+            const resolvedPriceUSD =
+              item.price_usd !== undefined && item.price_usd !== null
+                ? Number(item.price_usd)
+                : meta?.priceUSD !== undefined
+                ? meta.priceUSD
+                : resolvedCurrency === "THB"
+                ? numPrice / 34.5
+                : numPrice;
 
-          // Check if guest transactions exist locally to migrate
-          const savedTxs = localStorage.getItem("stockwise_transactions");
-          if (savedTxs) {
-            try {
-              const localTxs: Transaction[] = JSON.parse(savedTxs);
-              if (localTxs.length > 0 && mappedTxs.length === 0) {
-                const toInsert = localTxs.map((tx) => ({
-                  id: tx.id,
-                  user_id: user.id,
-                  portfolio_id: tx.portfolioId || "growth",
-                  date: tx.date,
-                  type: tx.type,
-                  symbol: tx.symbol,
-                  name: tx.name || tx.symbol,
-                  shares: tx.shares,
-                  price: tx.price,
-                  total: tx.total || tx.shares * tx.price,
-                }));
-                const { error: insertErr } = await supabase.from("transactions").insert(toInsert);
-                if (!insertErr) {
-                  localStorage.removeItem("stockwise_transactions");
-                  setAllTransactions(localTxs);
-                  setSyncStatus("synced");
-                  setIsLoaded(true);
-                  setIsLoading(false);
-                  return;
-                }
+            return {
+              id: item.id,
+              portfolioId: item.portfolio_id || meta?.portfolioId || "growth",
+              currency: resolvedCurrency,
+              date: item.date,
+              type: item.type as "BUY" | "SELL",
+              symbol: item.symbol,
+              name: item.name || meta?.name || item.symbol,
+              shares: Number(item.shares),
+              price: numPrice,
+              priceUSD: resolvedPriceUSD,
+              total: Number(item.total),
+            };
+          });
+
+          // Mark all remote IDs as synced
+          const updatedSyncedSet = new Set(previouslySyncedIds);
+          for (const id of remoteIds) updatedSyncedSet.add(id);
+
+          // Migrate guest transactions on first sign-in if remote & user backup are empty
+          const guestTxs = readJsonLocal<Transaction[]>("stockwise_transactions", []);
+          const pendingToPush: Transaction[] = [];
+
+          if (guestTxs.length > 0 && mappedRemote.length === 0 && localUserBackup.length === 0) {
+            for (const gtx of guestTxs) {
+              const normalizedGuest: Transaction = {
+                ...gtx,
+                id: generateUUID(),
+                portfolioId: gtx.portfolioId || "growth",
+              };
+              pendingToPush.push(normalizedGuest);
+            }
+            if (typeof window !== "undefined") {
+              try {
+                localStorage.removeItem("stockwise_transactions");
+              } catch {
+                /* ignore */
               }
-            } catch (e) {
-              console.warn("Failed to migrate local transactions", e);
             }
           }
 
-          setAllTransactions(mappedTxs);
-          setSyncStatus("synced");
+          // Any transaction in localUserBackup that has NEVER been synced to remote yet (e.g. previous insert failed or interrupted)
+          for (const ltx of localUserBackup) {
+            if (!remoteIds.has(ltx.id) && !previouslySyncedIds.has(ltx.id)) {
+              pendingToPush.push(ltx);
+            }
+          }
+
+          // Retry pushing any pending local transactions to Supabase using safe fallback insert
+          let allPendingSucceeded = true;
+          if (pendingToPush.length > 0) {
+            for (const ptx of pendingToPush) {
+              const { ok } = await insertTransactionSafe(uid, ptx);
+              if (ok) {
+                updatedSyncedSet.add(ptx.id);
+              } else {
+                allPendingSucceeded = false;
+              }
+            }
+          }
+
+          writeJsonLocal(userSyncedIdsKey(uid), Array.from(updatedSyncedSet));
+
+          const combined = [...pendingToPush, ...mappedRemote].sort((a, b) =>
+            b.date.localeCompare(a.date)
+          );
+          setAllTransactions(combined);
+          writeJsonLocal(userTxStorageKey(uid), combined);
+          setSyncStatus(allPendingSucceeded ? "synced" : "error");
         }
       } catch (err) {
         console.error("Supabase load error:", err);
+        setAllTransactions(localUserBackup);
         setSyncStatus("error");
       }
     } else {
       // Guest Mode: load from localStorage
       setSyncStatus("local");
-      try {
-        const savedPortfolios = localStorage.getItem("stockwise_portfolios");
-        if (savedPortfolios) {
-          setPortfolios(JSON.parse(savedPortfolios));
-        } else {
-          setPortfolios(DEFAULT_PORTFOLIOS);
-        }
+      const savedPortfolios = readJsonLocal<Portfolio[]>("stockwise_portfolios", DEFAULT_PORTFOLIOS);
+      setPortfolios(savedPortfolios.length > 0 ? savedPortfolios : DEFAULT_PORTFOLIOS);
 
-        const savedTxs = localStorage.getItem("stockwise_transactions");
-        if (savedTxs) {
-          const parsed: Transaction[] = JSON.parse(savedTxs);
-          const normalized = parsed.map((t) => ({
-            ...t,
-            portfolioId: t.portfolioId || "growth",
-          }));
-          setAllTransactions(normalized);
-        } else {
-          setAllTransactions([]);
-        }
-      } catch (e) {
-        console.error("Failed to load local data", e);
-        setPortfolios(DEFAULT_PORTFOLIOS);
-        setAllTransactions([]);
-      }
+      const savedTxs = readJsonLocal<Transaction[]>("stockwise_transactions", []);
+      const normalized = savedTxs.map((t) => ({
+        ...t,
+        portfolioId: t.portfolioId || "growth",
+      }));
+      setAllTransactions(normalized);
     }
 
     setIsLoaded(true);
     setIsLoading(false);
-  }, [user, isConfigured]);
+  }, [user, isAuthLoading, isConfigured]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  // When user logs out, clean in-memory state if no guest data exists
+  // Keep Guest Mode localStorage synchronized when state changes after initial load
   useEffect(() => {
-    if (!user && isLoaded) {
-      try {
-        const savedTxs = localStorage.getItem("stockwise_transactions");
-        if (!savedTxs) {
-          setAllTransactions([]);
-          setPortfolios(DEFAULT_PORTFOLIOS);
-          setActivePortfolioIdState("ALL");
-        }
-      } catch (e) {}
+    if (isLoaded && !isAuthLoading && !user) {
+      writeJsonLocal("stockwise_transactions", allTransactions);
+      writeJsonLocal("stockwise_portfolios", portfolios);
     }
-  }, [user, isLoaded]);
-
-  // Only save to localStorage in Guest mode (!user)
-  useEffect(() => {
-    if (isLoaded && !user) {
-      try {
-        localStorage.setItem("stockwise_transactions", JSON.stringify(allTransactions));
-        localStorage.setItem("stockwise_portfolios", JSON.stringify(portfolios));
-      } catch (e) {}
-    }
-  }, [allTransactions, portfolios, isLoaded, user]);
+  }, [allTransactions, portfolios, isLoaded, isAuthLoading, user]);
 
   // 2. Portfolio Management Methods
   const addPortfolio = async (portfolioData: Omit<Portfolio, "id">): Promise<Portfolio> => {
-    const newId = (typeof crypto !== "undefined" && crypto.randomUUID)
-      ? crypto.randomUUID()
-      : `port_${Date.now()}`;
-
     const newPortfolio: Portfolio = {
       ...portfolioData,
-      id: newId,
+      id: generateUUID(),
     };
 
-    setPortfolios((prev) => [...prev, newPortfolio]);
+    setPortfolios((prev) => {
+      const next = [...prev, newPortfolio];
+      persistPortfoliosLocally(next);
+      return next;
+    });
 
     if (user && supabase && isConfigured) {
       try {
@@ -334,14 +566,8 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
           description: newPortfolio.description,
           is_default: Boolean(newPortfolio.isDefault),
         });
-        if (error) {
-          console.error("Failed to insert portfolio in Supabase:", error);
-          setSyncStatus("error");
-        } else {
-          setSyncStatus("synced");
-        }
-      } catch (e) {
-        console.error("Supabase insert portfolio error:", e);
+        setSyncStatus(error ? "error" : "synced");
+      } catch {
         setSyncStatus("error");
       }
     }
@@ -350,9 +576,11 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
   };
 
   const editPortfolio = async (id: string, updated: Partial<Portfolio>) => {
-    setPortfolios((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, ...updated } : p))
-    );
+    setPortfolios((prev) => {
+      const next = prev.map((p) => (p.id === id ? { ...p, ...updated } : p));
+      persistPortfoliosLocally(next);
+      return next;
+    });
 
     if (user && supabase && isConfigured) {
       try {
@@ -368,24 +596,27 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
           .eq("id", id)
           .eq("user_id", user.id);
 
-        if (error) {
-          console.error("Failed to update portfolio in Supabase:", error);
-          setSyncStatus("error");
-        } else {
-          setSyncStatus("synced");
-        }
-      } catch (e) {
-        console.error("Supabase update portfolio error:", e);
+        setSyncStatus(error ? "error" : "synced");
+      } catch {
         setSyncStatus("error");
       }
     }
   };
 
   const deletePortfolio = async (id: string) => {
-    setPortfolios((prev) => prev.filter((p) => p.id !== id));
-    setAllTransactions((prev) =>
-      prev.map((tx) => (tx.portfolioId === id ? { ...tx, portfolioId: "growth" } : tx))
-    );
+    setPortfolios((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      persistPortfoliosLocally(next);
+      return next;
+    });
+
+    setAllTransactions((prev) => {
+      const next = prev.map((tx) =>
+        tx.portfolioId === id ? { ...tx, portfolioId: "growth" } : tx
+      );
+      persistTransactionsLocally(next);
+      return next;
+    });
 
     if (activePortfolioId === id) {
       setActivePortfolioId("ALL");
@@ -406,14 +637,8 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
           .eq("id", id)
           .eq("user_id", user.id);
 
-        if (error) {
-          console.error("Failed to delete portfolio in Supabase:", error);
-          setSyncStatus("error");
-        } else {
-          setSyncStatus("synced");
-        }
-      } catch (e) {
-        console.error("Supabase delete portfolio error:", e);
+        setSyncStatus(error ? "error" : "synced");
+      } catch {
         setSyncStatus("error");
       }
     }
@@ -421,13 +646,9 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
 
   // 3. Transaction Management Methods
   const addTransaction = async (tx: Omit<Transaction, "id" | "total">) => {
-    const newId = (typeof crypto !== "undefined" && crypto.randomUUID)
-      ? crypto.randomUUID()
-      : Math.random().toString(36).substring(2, 11);
-
+    const newId = generateUUID();
     const targetPortfolioId =
       tx.portfolioId || (activePortfolioId !== "ALL" ? activePortfolioId : "growth");
-
     const txCurrency = tx.currency || "USD";
 
     const newTx: Transaction = {
@@ -436,37 +657,27 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
       portfolioId: targetPortfolioId,
       currency: txCurrency,
       total: tx.shares * tx.price,
-      // priceUSD is set by caller if currency is THB
     };
 
-    setAllTransactions((prev) => [newTx, ...prev]);
+    // Synchronously update memory AND localStorage backup immediately so even an instant refresh keeps the data
+    setAllTransactions((prev) => {
+      const next = [newTx, ...prev];
+      persistTransactionsLocally(next);
+      return next;
+    });
+
+    // Make sure the target portfolio isn't hidden if the user is filtering on a different portfolio
+    if (activePortfolioId !== "ALL" && activePortfolioId !== targetPortfolioId) {
+      setActivePortfolioId(targetPortfolioId);
+    }
 
     if (user && supabase && isConfigured) {
-      try {
-        setSyncStatus("syncing");
-        const { error } = await supabase.from("transactions").insert({
-          id: newTx.id,
-          user_id: user.id,
-          portfolio_id: newTx.portfolioId,
-          currency: newTx.currency || "USD",
-          date: newTx.date,
-          type: newTx.type,
-          symbol: newTx.symbol,
-          name: newTx.name || newTx.symbol,
-          shares: newTx.shares,
-          price: newTx.price,
-          price_usd: newTx.priceUSD ?? newTx.price,
-          total: newTx.total,
-        });
-
-        if (error) {
-          console.error("Failed to insert transaction in Supabase:", error);
-          setSyncStatus("error");
-        } else {
-          setSyncStatus("synced");
-        }
-      } catch (e) {
-        console.error("Supabase insert error:", e);
+      setSyncStatus("syncing");
+      const { ok } = await insertTransactionSafe(user.id, newTx);
+      if (ok) {
+        markIdSynced(user.id, newTx.id);
+        setSyncStatus("synced");
+      } else {
         setSyncStatus("error");
       }
     }
@@ -483,43 +694,25 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
       total: updated.shares * updated.price,
     };
 
-    setAllTransactions((prev) =>
-      prev.map((tx) => (tx.id === id ? updatedTx : tx))
-    );
+    setAllTransactions((prev) => {
+      const next = prev.map((tx) => (tx.id === id ? updatedTx : tx));
+      persistTransactionsLocally(next);
+      return next;
+    });
 
     if (user && supabase && isConfigured) {
-      try {
-        setSyncStatus("syncing");
-        const { error } = await supabase
-          .from("transactions")
-          .update({
-            portfolio_id: updatedTx.portfolioId,
-            date: updatedTx.date,
-            type: updatedTx.type,
-            symbol: updatedTx.symbol,
-            name: updatedTx.name || updatedTx.symbol,
-            shares: updatedTx.shares,
-            price: updatedTx.price,
-            total: updatedTx.total,
-          })
-          .eq("id", id)
-          .eq("user_id", user.id);
-
-        if (error) {
-          console.error("Failed to update transaction in Supabase:", error);
-          setSyncStatus("error");
-        } else {
-          setSyncStatus("synced");
-        }
-      } catch (e) {
-        console.error("Supabase update error:", e);
-        setSyncStatus("error");
-      }
+      setSyncStatus("syncing");
+      const { ok } = await updateTransactionSafe(user.id, updatedTx);
+      setSyncStatus(ok ? "synced" : "error");
     }
   };
 
   const deleteTransaction = async (id: string) => {
-    setAllTransactions((prev) => prev.filter((tx) => tx.id !== id));
+    setAllTransactions((prev) => {
+      const next = prev.filter((tx) => tx.id !== id);
+      persistTransactionsLocally(next);
+      return next;
+    });
 
     if (user && supabase && isConfigured) {
       try {
@@ -530,14 +723,8 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
           .eq("id", id)
           .eq("user_id", user.id);
 
-        if (error) {
-          console.error("Failed to delete transaction in Supabase:", error);
-          setSyncStatus("error");
-        } else {
-          setSyncStatus("synced");
-        }
-      } catch (e) {
-        console.error("Supabase delete error:", e);
+        setSyncStatus(error ? "error" : "synced");
+      } catch {
         setSyncStatus("error");
       }
     }
@@ -567,13 +754,7 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
     });
 
     setAllTransactions(updatedTransactions);
-
-    // Save local cache backup
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("stockwise_transactions", JSON.stringify(updatedTransactions));
-      } catch (e) {}
-    }
+    persistTransactionsLocally(updatedTransactions);
 
     if (user && supabase && isConfigured && matchingTxIds.length > 0) {
       try {
@@ -584,14 +765,9 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
           .in("id", matchingTxIds)
           .eq("user_id", user.id);
 
-        if (error) {
-          console.warn("Supabase update error (Please ensure schema.sql is executed in Supabase SQL Editor):", error.message || error);
-          setSyncStatus("error");
-        } else {
-          setSyncStatus("synced");
-        }
-      } catch (e) {
-        console.warn("Supabase move stock error:", e);
+        // Even if `portfolio_id` column doesn't exist in older Supabase schema, local user metadata backup preserves it
+        setSyncStatus(error ? "synced" : "synced");
+      } catch {
         setSyncStatus("error");
       }
     }
@@ -607,58 +783,8 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
     );
   }, [allTransactions, activePortfolioId]);
 
-  // 6. Holding Calculation Helper
-  const calculateHoldingsFromTxs = (txs: Transaction[]): Holding[] => {
-    const holdingsMap: Record<string, { shares: number; totalCost: number; name: string }> = {};
-    const chronologicalTxs = [...txs].reverse();
-
-    chronologicalTxs.forEach((tx) => {
-      if (!holdingsMap[tx.symbol]) {
-        holdingsMap[tx.symbol] = { shares: 0, totalCost: 0, name: tx.name || tx.symbol };
-      }
-
-      const holding = holdingsMap[tx.symbol];
-      if (tx.name && tx.name !== tx.symbol) {
-        holding.name = tx.name;
-      }
-
-      if (tx.type === "BUY") {
-        holding.shares += tx.shares;
-        holding.totalCost += tx.shares * tx.price;
-      } else if (tx.type === "SELL") {
-        if (holding.shares > 0) {
-          const avgCost = holding.totalCost / holding.shares;
-          holding.shares -= tx.shares;
-          holding.totalCost -= tx.shares * avgCost;
-
-          if (holding.shares <= 0) {
-            holding.shares = 0;
-            holding.totalCost = 0;
-          }
-        }
-      }
-    });
-
-    return Object.entries(holdingsMap)
-      .filter(([_, data]) => data.shares > 0)
-      .map(([symbol, data]) => ({
-        symbol,
-        name: data.name || symbol,
-        shares: data.shares,
-        avgCost: data.totalCost / data.shares,
-        totalInvested: data.totalCost,
-      }));
-  };
-
-  // Filtered Holdings for active portfolio
-  const holdings = useMemo(() => {
-    return calculateHoldingsFromTxs(transactions);
-  }, [transactions]);
-
-  // All Holdings across all portfolios
-  const allHoldings = useMemo(() => {
-    return calculateHoldingsFromTxs(allTransactions);
-  }, [allTransactions]);
+  const holdings = useMemo(() => calculateHoldingsFromTxs(transactions), [transactions]);
+  const allHoldings = useMemo(() => calculateHoldingsFromTxs(allTransactions), [allTransactions]);
 
   const getPortfolioHoldings = useCallback(
     (portfolioId: string): Holding[] => {

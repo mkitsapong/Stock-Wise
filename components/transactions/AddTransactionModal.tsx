@@ -36,6 +36,7 @@ export default function AddTransactionModal({
   const [shares, setShares] = useState("");
   const [price, setPrice] = useState("");
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Sync state when initialTransaction changes or modal opens
   useEffect(() => {
@@ -101,9 +102,9 @@ export default function AddTransactionModal({
 
   const isEditing = Boolean(initialTransaction);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!symbol || !shares || !price || !date) return;
+    if (!symbol || !shares || !price || !date || isSubmitting) return;
 
     const priceNum = Number(price);
     // Convert to USD for portfolio calculations if entered in THB
@@ -121,13 +122,17 @@ export default function AddTransactionModal({
       date,
     };
 
-    if (isEditing && initialTransaction) {
-      editTransaction(initialTransaction.id, payload);
-    } else {
-      addTransaction(payload);
+    setIsSubmitting(true);
+    try {
+      if (isEditing && initialTransaction) {
+        await editTransaction(initialTransaction.id, payload);
+      } else {
+        await addTransaction(payload);
+      }
+      onClose();
+    } finally {
+      setIsSubmitting(false);
     }
-
-    onClose();
   };
 
   const total = Number(shares) * Number(price);
@@ -354,14 +359,19 @@ export default function AddTransactionModal({
           {/* Submit */}
           <button
             type="submit"
+            disabled={isSubmitting}
             className={cn(
-              "w-full py-3 rounded-xl text-sm font-semibold text-white transition-all duration-200 shadow-lg hover:shadow-xl active:scale-[0.98] cursor-pointer",
+              "w-full py-3 rounded-xl text-sm font-semibold text-white transition-all duration-200 shadow-lg hover:shadow-xl active:scale-[0.98] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed",
               type === "BUY"
                 ? "bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700"
                 : "bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-600 hover:to-rose-700"
             )}
           >
-            {type === "BUY" ? "Confirm Purchase" : "Confirm Sale"}
+            {isSubmitting
+              ? "Saving... · กำลังบันทึก..."
+              : type === "BUY"
+              ? "Confirm Purchase"
+              : "Confirm Sale"}
           </button>
         </form>
       </div>
