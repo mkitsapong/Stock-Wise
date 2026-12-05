@@ -2,7 +2,9 @@
 
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { useCurrency } from "@/context/CurrencyContext";
 import { supabase } from "@/lib/supabase";
+import { showToast } from "@/lib/toast";
 
 export type PortfolioStrategy = "GROWTH" | "DIVIDEND" | "TRADING" | "CUSTOM";
 
@@ -265,7 +267,13 @@ async function updateTransactionSafe(userId: string, tx: Transaction): Promise<{
   return { ok: false };
 }
 
-function calculateHoldingsFromTxs(txs: Transaction[]): Holding[] {
+function getUnitPriceUSD(tx: Transaction, exchangeRate: number): number {
+  if (typeof tx.priceUSD === "number" && tx.priceUSD > 0) return tx.priceUSD;
+  const isThai = tx.currency === "THB" || tx.symbol.toUpperCase().endsWith(".BK");
+  return isThai ? tx.price / (exchangeRate || 34.0) : tx.price;
+}
+
+function calculateHoldingsFromTxs(txs: Transaction[], exchangeRate: number): Holding[] {
   const holdingsMap: Record<string, { shares: number; totalCost: number; name: string }> = {};
   const chronologicalTxs = [...txs].sort((a, b) => a.date.localeCompare(b.date));
 
@@ -281,7 +289,7 @@ function calculateHoldingsFromTxs(txs: Transaction[]): Holding[] {
 
     if (tx.type === "BUY") {
       holding.shares += tx.shares;
-      holding.totalCost += tx.shares * tx.price;
+      holding.totalCost += tx.shares * getUnitPriceUSD(tx, exchangeRate);
     } else if (tx.type === "SELL") {
       if (holding.shares > 0) {
         const avgCost = holding.totalCost / holding.shares;
@@ -309,6 +317,7 @@ function calculateHoldingsFromTxs(txs: Transaction[]): Holding[] {
 
 export function TransactionProvider({ children }: { children: React.ReactNode }) {
   const { user, isLoading: isAuthLoading, isConfigured } = useAuth();
+  const { exchangeRate } = useCurrency();
 
   const [portfolios, setPortfolios] = useState<Portfolio[]>(DEFAULT_PORTFOLIOS);
   const [activePortfolioId, setActivePortfolioIdState] = useState<string>("ALL");
@@ -677,9 +686,13 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
       if (ok) {
         markIdSynced(user.id, newTx.id);
         setSyncStatus("synced");
+        showToast(`Saved ${newTx.type} ${newTx.symbol} · บันทึกรายการแล้ว`, "success");
       } else {
         setSyncStatus("error");
+        showToast(`Saved ${newTx.symbol} locally (sync pending) · บันทึกไว้ในเครื่องแล้ว`, "info");
       }
+    } else {
+      showToast(`Saved ${newTx.type} ${newTx.symbol} · บันทึกรายการแล้ว`, "success");
     }
   };
 
@@ -705,6 +718,7 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
       const { ok } = await updateTransactionSafe(user.id, updatedTx);
       setSyncStatus(ok ? "synced" : "error");
     }
+    showToast(`Updated ${updatedTx.symbol} · แก้ไขรายการแล้ว`, "success");
   };
 
   const deleteTransaction = async (id: string) => {
@@ -728,6 +742,7 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
         setSyncStatus("error");
       }
     }
+    showToast("Deleted transaction · ลบรายการแล้ว", "info");
   };
 
   // 4. Move Stock Between Portfolios
@@ -783,8 +798,14 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
     );
   }, [allTransactions, activePortfolioId]);
 
-  const holdings = useMemo(() => calculateHoldingsFromTxs(transactions), [transactions]);
-  const allHoldings = useMemo(() => calculateHoldingsFromTxs(allTransactions), [allTransactions]);
+  const holdings = useMemo(
+    () => calculateHoldingsFromTxs(transactions, exchangeRate),
+    [transactions, exchangeRate]
+  );
+  const allHoldings = useMemo(
+    () => calculateHoldingsFromTxs(allTransactions, exchangeRate),
+    [allTransactions, exchangeRate]
+  );
 
   const getPortfolioHoldings = useCallback(
     (portfolioId: string): Holding[] => {
@@ -792,9 +813,9 @@ export function TransactionProvider({ children }: { children: React.ReactNode })
       const filtered = allTransactions.filter(
         (t) => (t.portfolioId || "growth") === portfolioId
       );
-      return calculateHoldingsFromTxs(filtered);
+      return calculateHoldingsFromTxs(filtered, exchangeRate);
     },
-    [allTransactions, allHoldings]
+    [allTransactions, allHoldings, exchangeRate]
   );
 
   const activePortfolio = useMemo(() => {

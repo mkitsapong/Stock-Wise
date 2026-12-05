@@ -29,7 +29,6 @@ export interface MarketCapRow {
 
 const VALID_CATEGORIES: MarketCategory[] = [
   "ALL",
-  "THAI",
   "TECH",
   "FINANCE",
   "HEALTHCARE",

@@ -3,9 +3,9 @@ import { GoogleGenAI } from '@google/genai';
 
 const CANDIDATE_MODELS = [
   'gemini-2.5-flash',
-  'gemini-1.5-flash',
   'gemini-2.5-pro',
-  'gemini-1.5-pro',
+  'gemini-flash-latest',
+  'gemini-flash-lite-latest',
 ];
 
 export async function POST(request: Request) {

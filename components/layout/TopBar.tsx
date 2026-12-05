@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useRouter, usePathname } from "next/navigation";
 import { NAV_ITEMS, isNavActive } from "./nav-items";
+import BrandLogo from "@/components/common/BrandLogo";
 import CompanyLogo from "@/components/common/CompanyLogo";
 import CurrencySwitcher from "@/components/common/CurrencySwitcher";
 import PortfolioSwitcher from "@/components/portfolio/PortfolioSwitcher";
@@ -181,6 +183,11 @@ export default function TopBar() {
   return (
     <div className="sticky top-0 z-30 flex h-16 items-center border-b border-border/80 bg-background/85 px-3 sm:px-6 lg:px-8 backdrop-blur-xl transition-all">
       <div className="flex flex-1 items-center justify-between gap-2 sm:gap-4">
+        {/* Mobile Brand Logo (visible when Sidebar is hidden) */}
+        <Link href="/" aria-label="StockWise Home" className="md:hidden shrink-0">
+          <BrandLogo showText={false} size="sm" />
+        </Link>
+
         {/* Current page (Desktop) */}
         <div className="hidden md:flex flex-1 items-center gap-3 min-w-0">
           {currentNav && (

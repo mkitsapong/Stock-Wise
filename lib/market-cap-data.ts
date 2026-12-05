@@ -1,11 +1,10 @@
 /**
- * Curated universe of large-cap global & Thai SET companies for the Market Cap ranking page.
+ * Curated universe of large-cap global companies for the Market Cap ranking page.
  * Live market cap, price, daily change, and FX rates are fetched from Yahoo Finance and ranked server-side.
  */
 
 export type MarketCategory =
   | "ALL"
-  | "THAI"
   | "TECH"
   | "FINANCE"
   | "HEALTHCARE"
@@ -182,48 +181,6 @@ export const CURATED_COMPANIES: RankedCompanyMeta[] = [
   c("CBA.AX", "Commonwealth Bank", "AU", "Finance"),
   c("BHP", "BHP Group", "AU", "Industrial"),
   c("PBR", "Petrobras", "BR", "Energy"),
-
-  // ── Thailand (SET) ─────────────────────────────────────────────
-  c("DELTA.BK", "Delta Electronics (Thailand)", "TH", "Tech"),
-  c("PTT.BK", "PTT", "TH", "Energy"),
-  c("ADVANC.BK", "Advanced Info Service (AIS)", "TH", "Telecom"),
-  c("GULF.BK", "Gulf Development", "TH", "Energy"),
-  c("AOT.BK", "Airports of Thailand", "TH", "Industrial"),
-  c("KTB.BK", "Krungthai Bank", "TH", "Finance"),
-  c("KBANK.BK", "Kasikornbank", "TH", "Finance"),
-  c("PTTEP.BK", "PTT Exploration & Production", "TH", "Energy"),
-  c("SCB.BK", "SCB X", "TH", "Finance"),
-  c("TRUE.BK", "True Corporation", "TH", "Telecom"),
-  c("CPALL.BK", "CP ALL", "TH", "Consumer"),
-  c("BBL.BK", "Bangkok Bank", "TH", "Finance"),
-  c("BDMS.BK", "Bangkok Dusit Medical Services", "TH", "Healthcare"),
-  c("CPN.BK", "Central Pattana", "TH", "Consumer"),
-  c("SCC.BK", "Siam Cement Group", "TH", "Industrial"),
-  c("TTB.BK", "TMBThanachart Bank", "TH", "Finance"),
-  c("CRC.BK", "Central Retail", "TH", "Consumer"),
-  c("BH.BK", "Bumrungrad Hospital", "TH", "Healthcare"),
-  c("OR.BK", "PTT Oil and Retail", "TH", "Energy"),
-  c("MINT.BK", "Minor International", "TH", "Consumer"),
-  c("CPF.BK", "Charoen Pokphand Foods", "TH", "Consumer"),
-  c("IVL.BK", "Indorama Ventures", "TH", "Industrial"),
-  c("PTTGC.BK", "PTT Global Chemical", "TH", "Energy"),
-  c("TOP.BK", "Thai Oil", "TH", "Energy"),
-  c("BEM.BK", "Bangkok Expressway & Metro", "TH", "Industrial"),
-  c("BTS.BK", "BTS Group", "TH", "Industrial"),
-  c("EGCO.BK", "Electricity Generating", "TH", "Energy"),
-  c("GPSC.BK", "Global Power Synergy", "TH", "Energy"),
-  c("HMPRO.BK", "Home Product Center", "TH", "Consumer"),
-  c("KTC.BK", "Krungthai Card", "TH", "Finance"),
-  c("LH.BK", "Land and Houses", "TH", "Industrial"),
-  c("MTC.BK", "Muangthai Capital", "TH", "Finance"),
-  c("RATCH.BK", "Ratch Group", "TH", "Energy"),
-  c("SAWAD.BK", "Srisawad Corporation", "TH", "Finance"),
-  c("TISCO.BK", "Tisco Financial", "TH", "Finance"),
-  c("TU.BK", "Thai Union Group", "TH", "Consumer"),
-  c("WHA.BK", "WHA Corporation", "TH", "Industrial"),
-  c("CBG.BK", "Carabao Group", "TH", "Consumer"),
-  c("OSP.BK", "Osotspa", "TH", "Consumer"),
-  c("BJC.BK", "Berli Jucker", "TH", "Consumer"),
 ];
 
 export function matchesCategory(
@@ -231,8 +188,6 @@ export function matchesCategory(
   category: MarketCategory
 ): boolean {
   switch (category) {
-    case "THAI":
-      return meta.countryCode === "TH";
     case "TECH":
       return meta.sector === "Tech" || meta.sector === "Telecom";
     case "FINANCE":

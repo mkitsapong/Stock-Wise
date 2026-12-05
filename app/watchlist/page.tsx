@@ -167,7 +167,7 @@ export default function WatchlistPage() {
             </svg>
             <input
               type="text"
-              placeholder="Add ticker (e.g. NVDA, PTT.BK)..."
+              placeholder="Add ticker (e.g. AAPL, NVDA, MSFT)..."
               className="pl-9 pr-3 py-2.5 bg-card-bg border border-border/80 rounded-xl text-sm font-medium text-foreground outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 w-full sm:w-[220px] md:w-[260px] transition-all shadow-sm"
               value={newSymbol}
               onChange={(e) => setNewSymbol(e.target.value)}
@@ -297,7 +297,7 @@ export default function WatchlistPage() {
           </div>
           <h3 className="text-xl font-bold text-foreground mb-1">Your Watchlist is Empty</h3>
           <p className="text-sm text-muted max-w-sm">
-            Enter a stock symbol like <span className="font-mono text-accent font-semibold">AAPL</span>, <span className="font-mono text-accent font-semibold">NVDA</span>, or <span className="font-mono text-accent font-semibold">PTT.BK</span> in the input above to monitor prices and trends in real time.
+            Enter a stock symbol like <span className="font-mono text-accent font-semibold">AAPL</span>, <span className="font-mono text-accent font-semibold">NVDA</span>, or <span className="font-mono text-accent font-semibold">MSFT</span> in the input above to monitor prices and trends in real time.
           </p>
         </div>
       )}

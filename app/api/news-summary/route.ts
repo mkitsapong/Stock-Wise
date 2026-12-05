@@ -5,9 +5,9 @@ import { isValidNewsUrl } from '@/lib/security';
 
 const CANDIDATE_MODELS = [
   'gemini-2.5-flash',
-  'gemini-1.5-flash',
   'gemini-2.5-pro',
-  'gemini-1.5-pro',
+  'gemini-flash-latest',
+  'gemini-flash-lite-latest',
 ];
 
 export async function GET(request: Request) {

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useTheme } from "./ThemeProvider";
 import { NAV_ITEMS, isNavActive } from "./nav-items";
+import BrandLogo from "@/components/common/BrandLogo";
 import AddTransactionModal from "@/components/transactions/AddTransactionModal";
 import { cn } from "@/lib/utils";
 
@@ -51,20 +52,13 @@ export default function Sidebar() {
       {/* Logo */}
       <Link
         href="/"
+        aria-label="StockWise Home"
         className={cn(
-          "flex items-center gap-3 h-16 border-b border-border flex-shrink-0",
-          collapsed ? "justify-center px-0" : "px-5"
+          "flex items-center h-16 border-b border-border flex-shrink-0 transition-all",
+          collapsed ? "justify-center px-0" : "px-4"
         )}
       >
-        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center flex-shrink-0">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
-            <polyline points="16 7 22 7 22 13" />
-          </svg>
-        </div>
-        {!collapsed && (
-          <span className="text-lg font-bold text-sidebar-active tracking-tight">StockWise</span>
-        )}
+        <BrandLogo showText={!collapsed} size="md" />
       </Link>
 
       {/* Primary action */}

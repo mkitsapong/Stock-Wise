@@ -171,8 +171,6 @@ export default function PortfolioChat() {
           <path d="M8 10h8" />
           <path d="M8 14h5" />
         </svg>
-        {/* Pulse ring */}
-        <span className="absolute inset-0 rounded-2xl bg-accent/40 animate-ping opacity-75 pointer-events-none" />
       </button>
 
       {/* Chat Panel */}

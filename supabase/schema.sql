@@ -3,17 +3,35 @@
 -- ================================================================
 -- Run this script in the Supabase SQL Editor (Dashboard > SQL Editor)
 
--- 1. Create Portfolios Table
+-- 1. Create Portfolios Table (composite primary key allows default IDs per user)
 create table if not exists public.portfolios (
-  id text primary key,
+  id text not null,
   user_id uuid references auth.users(id) on delete cascade not null,
   name text not null,
   strategy text not null default 'GROWTH' check (strategy in ('GROWTH', 'DIVIDEND', 'TRADING', 'CUSTOM')),
   color text default '#10b981',
   description text,
   is_default boolean default false,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  primary key (user_id, id)
 );
+
+-- Migration-safe upgrade: convert legacy single-column primary key (id) to (user_id, id)
+do $$
+begin
+  if exists (
+    select 1
+    from pg_constraint c
+    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey)
+    where c.conrelid = 'public.portfolios'::regclass
+      and c.contype = 'p'
+    group by c.conname
+    having count(*) = 1
+  ) then
+    alter table public.portfolios drop constraint if exists portfolios_pkey;
+    alter table public.portfolios add primary key (user_id, id);
+  end if;
+end $$;
 
 -- Index for fast user portfolio query
 create index if not exists idx_portfolios_user_id on public.portfolios (user_id);

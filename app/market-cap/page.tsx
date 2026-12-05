@@ -16,7 +16,6 @@ type SortDir = "desc" | "asc";
 
 const CATEGORIES: { id: MarketCategory; label: string; labelTh: string }[] = [
   { id: "ALL", label: "Global Top 100", labelTh: "อันดับโลก" },
-  { id: "THAI", label: "Thai SET", labelTh: "หุ้นไทยใหญ่สุด" },
   { id: "TECH", label: "Tech & AI", labelTh: "เทคโนโลยี" },
   { id: "FINANCE", label: "Financials", labelTh: "การเงิน & ธนาคาร" },
   { id: "HEALTHCARE", label: "Healthcare", labelTh: "สุขภาพ & ยา" },

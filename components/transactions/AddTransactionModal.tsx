@@ -240,7 +240,7 @@ export default function AddTransactionModal({
                 type="text"
                 value={symbol}
                 onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-                placeholder="e.g. AAPL, NVDA, PTT.BK"
+                placeholder="e.g. AAPL, NVDA, MSFT"
                 required
                 className="w-full px-4 py-2.5 rounded-xl bg-input-bg border border-input-border text-foreground text-sm font-mono placeholder:text-muted/50 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent transition-all"
               />

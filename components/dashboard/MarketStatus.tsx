@@ -5,32 +5,14 @@ import { cn } from "@/lib/utils";
 
 type Session = { start: number; end: number }; // minutes since midnight (local exchange time)
 
-interface Market {
-  code: "US" | "SET";
-  nameTh: string;
-  timeZone: string;
-  sessions: Session[];
-}
+const US_MARKET = {
+  code: "US",
+  nameTh: "ตลาดหุ้นสหรัฐฯ (NYSE / NASDAQ)",
+  timeZone: "America/New_York",
+  sessions: [{ start: 9 * 60 + 30, end: 16 * 60 }] as Session[],
+};
 
-const MARKETS: Market[] = [
-  {
-    code: "US",
-    nameTh: "ตลาดสหรัฐ (NYSE/NASDAQ)",
-    timeZone: "America/New_York",
-    sessions: [{ start: 9 * 60 + 30, end: 16 * 60 }],
-  },
-  {
-    code: "SET",
-    nameTh: "ตลาดหุ้นไทย (SET)",
-    timeZone: "Asia/Bangkok",
-    sessions: [
-      { start: 10 * 60, end: 12 * 60 + 30 },
-      { start: 14 * 60 + 30, end: 16 * 60 + 30 },
-    ],
-  },
-];
-
-/** Official NYSE full-day closures (2025–2027). */
+/** Official NYSE / NASDAQ full-day closures (2025–2027). */
 const US_HOLIDAYS: Record<string, string> = {
   // 2025
   "2025-01-01": "New Year's Day",
@@ -68,75 +50,9 @@ const US_HOLIDAYS: Record<string, string> = {
   "2027-12-24": "Christmas Day (Observed)",
 };
 
-/** Official Stock Exchange of Thailand (SET) holidays (2025–2027). */
-const SET_HOLIDAYS: Record<string, string> = {
-  // 2025
-  "2025-01-01": "New Year's Day · วันขึ้นปีใหม่",
-  "2025-02-12": "Makha Bucha Day · วันมาฆบูชา",
-  "2025-04-07": "Chakri Memorial Day (Sub.) · ชดเชยวันจักรี",
-  "2025-04-14": "Songkran Festival · วันสงกรานต์",
-  "2025-04-15": "Songkran Festival · วันสงกรานต์",
-  "2025-05-01": "National Labour Day · วันแรงงาน",
-  "2025-05-05": "Coronation Day (Sub.) · ชดเชยวันฉัตรมงคล",
-  "2025-05-12": "Visakha Bucha Day (Sub.) · ชดเชยวันวิสาขบูชา",
-  "2025-06-02": "Bridge Holiday · วันหยุดพิเศษ",
-  "2025-06-03": "H.M. Queen's Birthday · วันเฉลิมฯ พระราชินี",
-  "2025-07-10": "Asanha Bucha Day · วันอาสาฬหบูชา",
-  "2025-07-28": "H.M. King's Birthday · วันเฉลิมฯ ร.10",
-  "2025-08-11": "Bridge Holiday · วันหยุดพิเศษ",
-  "2025-08-12": "H.M. Queen Mother's Birthday · วันแม่แห่งชาติ",
-  "2025-10-13": "King Bhumibol Memorial Day · วันนวมินทรมหาราช",
-  "2025-10-23": "Chulalongkorn Day · วันปิยมหาราช",
-  "2025-12-05": "King Bhumibol's Birthday · วันพ่อแห่งชาติ",
-  "2025-12-10": "Constitution Day · วันรัฐธรรมนูญ",
-  "2025-12-31": "New Year's Eve · วันสิ้นปี",
-  // 2026
-  "2026-01-01": "New Year's Day · วันขึ้นปีใหม่",
-  "2026-01-02": "Special Holiday · วันหยุดพิเศษ",
-  "2026-03-03": "Makha Bucha Day · วันมาฆบูชา",
-  "2026-04-06": "Chakri Memorial Day · วันจักรี",
-  "2026-04-13": "Songkran Festival · วันสงกรานต์",
-  "2026-04-14": "Songkran Festival · วันสงกรานต์",
-  "2026-04-15": "Songkran Festival · วันสงกรานต์",
-  "2026-05-01": "National Labour Day · วันแรงงาน",
-  "2026-05-04": "Coronation Day · วันฉัตรมงคล",
-  "2026-06-01": "Visakha Bucha Day (Sub.) · ชดเชยวันวิสาขบูชา",
-  "2026-06-03": "H.M. Queen's Birthday · วันเฉลิมฯ พระราชินี",
-  "2026-07-28": "H.M. King's Birthday · วันเฉลิมฯ ร.10",
-  "2026-07-29": "Asanha Bucha Day · วันอาสาฬหบูชา",
-  "2026-08-12": "H.M. Queen Mother's Birthday · วันแม่แห่งชาติ",
-  "2026-10-13": "King Bhumibol Memorial Day · วันนวมินทรมหาราช",
-  "2026-10-23": "Chulalongkorn Day · วันปิยมหาราช",
-  "2026-12-07": "King Bhumibol's Birthday (Sub.) · ชดเชยวันพ่อแห่งชาติ",
-  "2026-12-10": "Constitution Day · วันรัฐธรรมนูญ",
-  "2026-12-31": "New Year's Eve · วันสิ้นปี",
-  // 2027
-  "2027-01-01": "New Year's Day · วันขึ้นปีใหม่",
-  "2027-02-22": "Makha Bucha Day (Sub.) · ชดเชยวันมาฆบูชา",
-  "2027-04-06": "Chakri Memorial Day · วันจักรี",
-  "2027-04-13": "Songkran Festival · วันสงกรานต์",
-  "2027-04-14": "Songkran Festival · วันสงกรานต์",
-  "2027-04-15": "Songkran Festival · วันสงกรานต์",
-  "2027-05-03": "National Labour Day (Sub.) · ชดเชยวันแรงงาน",
-  "2027-05-04": "Coronation Day · วันฉัตรมงคล",
-  "2027-05-20": "Visakha Bucha Day · วันวิสาขบูชา",
-  "2027-06-03": "H.M. Queen's Birthday · วันเฉลิมฯ พระราชินี",
-  "2027-07-19": "Asanha Bucha Day (Sub.) · ชดเชยวันอาสาฬหบูชา",
-  "2027-07-28": "H.M. King's Birthday · วันเฉลิมฯ ร.10",
-  "2027-08-12": "H.M. Queen Mother's Birthday · วันแม่แห่งชาติ",
-  "2027-10-13": "King Bhumibol Memorial Day · วันนวมินทรมหาราช",
-  "2027-10-25": "Chulalongkorn Day (Sub.) · ชดเชยวันปิยมหาราช",
-  "2027-12-06": "King Bhumibol's Birthday (Sub.) · ชดเชยวันพ่อแห่งชาติ",
-  "2027-12-10": "Constitution Day · วันรัฐธรรมนูญ",
-  "2027-12-31": "New Year's Eve · วันสิ้นปี",
-};
-
-function getMarketState(
-  market: Market,
-  now: Date
-): { open: boolean; holidayName?: string } {
+function getUSMarketState(now: Date): { open: boolean; holidayName?: string } {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: market.timeZone,
+    timeZone: US_MARKET.timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -150,18 +66,12 @@ function getMarketState(
   const isoDate = `${get("year")}-${get("month")}-${get("day")}`;
   const weekday = get("weekday");
 
-  const holidayMap = market.code === "US" ? US_HOLIDAYS : SET_HOLIDAYS;
-  const holidayName = holidayMap[isoDate];
-  if (holidayName) {
-    return { open: false, holidayName };
-  }
-
-  if (weekday === "Sat" || weekday === "Sun") {
-    return { open: false };
-  }
+  const holidayName = US_HOLIDAYS[isoDate];
+  if (holidayName) return { open: false, holidayName };
+  if (weekday === "Sat" || weekday === "Sun") return { open: false };
 
   const minutes = Number(get("hour")) * 60 + Number(get("minute"));
-  const open = market.sessions.some((s) => minutes >= s.start && minutes < s.end);
+  const open = US_MARKET.sessions.some((s) => minutes >= s.start && minutes < s.end);
   return { open };
 }
 
@@ -180,36 +90,31 @@ export default function MarketStatus({ className }: { className?: string }) {
 
   if (!now) return null;
 
+  const { open, holidayName } = getUSMarketState(now);
+  const statusText = open ? "Open" : holidayName ? "Holiday" : "Closed";
+  const tooltip = holidayName
+    ? `${US_MARKET.nameTh} ปิดทำการ (${holidayName})`
+    : `${US_MARKET.nameTh} ${open ? "เปิดทำการ" : "ปิดทำการ"}`;
+
   return (
     <div className={cn("flex items-center gap-2 flex-wrap", className)}>
-      {MARKETS.map((m) => {
-        const { open, holidayName } = getMarketState(m, now);
-        const statusText = open ? "Open" : holidayName ? "Holiday" : "Closed";
-        const tooltip = holidayName
-          ? `${m.nameTh} ปิดทำการ (${holidayName})`
-          : `${m.nameTh} ${open ? "เปิดทำการ" : "ปิดทำการ"}`;
-
-        return (
-          <span
-            key={m.code}
-            title={tooltip}
-            className={cn(
-              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold whitespace-nowrap",
-              open
-                ? "bg-profit/10 text-profit border-profit/20"
-                : "bg-muted-bg text-muted border-border"
-            )}
-          >
-            <span
-              className={cn(
-                "w-1.5 h-1.5 rounded-full",
-                open ? "bg-profit animate-pulse" : "bg-muted"
-              )}
-            />
-            {m.code} {statusText}
-          </span>
-        );
-      })}
+      <span
+        title={tooltip}
+        className={cn(
+          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold whitespace-nowrap",
+          open
+            ? "bg-profit/10 text-profit border-profit/20"
+            : "bg-muted-bg text-muted border-border"
+        )}
+      >
+        <span
+          className={cn(
+            "w-1.5 h-1.5 rounded-full",
+            open ? "bg-profit animate-pulse" : "bg-muted"
+          )}
+        />
+        US Market {statusText}
+      </span>
     </div>
   );
 }

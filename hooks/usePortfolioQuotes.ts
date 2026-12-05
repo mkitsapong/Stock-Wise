@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useTransactions } from "@/context/TransactionContext";
+import { useCurrency } from "@/context/CurrencyContext";
 import { Holding } from "@/lib/mock-data";
 import { enrichHoldingWithDividends } from "@/lib/dividends";
 
@@ -12,6 +13,7 @@ export interface RealTimeHolding extends Holding {
 
 export function usePortfolioQuotes() {
   const { holdings: baseHoldings } = useTransactions();
+  const { exchangeRate } = useCurrency();
   // Map baseHoldings to RealTimeHolding with default values and dividend data
   const initialRealTimeHoldings = baseHoldings.map((h) => {
     const raw: RealTimeHolding = {
@@ -80,12 +82,18 @@ export function usePortfolioQuotes() {
               const cleanCloses = (indicators?.quote?.[0]?.close || []).filter(
                 (p: any) => p !== null && !isNaN(p)
               );
-              const currentPrice = meta.regularMarketPrice ?? (cleanCloses.length > 0 ? cleanCloses[cleanCloses.length - 1] : undefined);
-              let previousClose = meta.previousClose || meta.chartPreviousClose;
+              const rawCurrentPrice = meta.regularMarketPrice ?? (cleanCloses.length > 0 ? cleanCloses[cleanCloses.length - 1] : undefined);
+              let rawPreviousClose = meta.previousClose || meta.chartPreviousClose;
               if (cleanCloses.length >= 2) {
-                previousClose = cleanCloses[cleanCloses.length - 2];
+                rawPreviousClose = cleanCloses[cleanCloses.length - 2];
               }
-              
+
+              // Normalize THB-denominated quotes (e.g. .BK Thai stocks) into USD so all holdings share a single USD base
+              const isTHB = meta.currency === "THB" || holding.symbol.toUpperCase().endsWith(".BK");
+              const fxDivisor = isTHB ? (exchangeRate || 34.0) : 1;
+              const currentPrice = rawCurrentPrice !== undefined ? rawCurrentPrice / fxDivisor : undefined;
+              const previousClose = rawPreviousClose !== undefined ? rawPreviousClose / fxDivisor : undefined;
+
               if (currentPrice !== undefined && previousClose !== undefined && previousClose > 0) {
                 const dayChange = currentPrice - previousClose;
                 const dayChangePercent = (dayChange / previousClose) * 100;
@@ -169,7 +177,7 @@ export function usePortfolioQuotes() {
       isMounted = false;
       clearInterval(intervalId);
     };
-  }, [baseHoldings]); // Re-run when baseHoldings change
+  }, [baseHoldings, exchangeRate]); // Re-run when baseHoldings or FX rate change
 
   return { holdings, portfolioStats, isLoading, error };
 }

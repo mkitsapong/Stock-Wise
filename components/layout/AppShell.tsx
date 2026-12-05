@@ -10,6 +10,7 @@ import AuthLoadingGuard from "./AuthLoadingGuard";
 import { useWatchlist } from "@/context/WatchlistContext";
 import { usePriceAlerts } from "@/hooks/usePriceAlerts";
 import PortfolioChat from "@/components/ai/PortfolioChat";
+import ToastContainer from "@/components/common/ToastContainer";
 
 /** Isolated component so the hook only runs when watchlist is ready */
 function PriceAlertActivator() {
@@ -72,6 +73,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <BottomNav />
       </div>
       <PortfolioChat />
+      <ToastContainer />
     </ThemeProvider>
   );
 }

@@ -20,7 +20,7 @@ interface DataPoint {
   date: string;
   portfolio?: number;
   sp500?: number;
-  set?: number;
+  nasdaq?: number;
 }
 
 interface PeriodOption {
@@ -130,7 +130,7 @@ export default function BenchmarkComparison({ className }: { className?: string 
 
   const [period, setPeriod] = useState<PeriodOption>(PERIODS[0]);
   const [chartData, setChartData] = useState<DataPoint[]>([]);
-  const [returns, setReturns] = useState({ portfolio: 0, sp500: 0, set: 0 });
+  const [returns, setReturns] = useState({ portfolio: 0, sp500: 0, nasdaq: 0 });
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
 
   const sortedTxs = useMemo(() => {
@@ -163,7 +163,7 @@ export default function BenchmarkComparison({ className }: { className?: string 
     if (sortedTxs.length === 0) return;
 
     let active = true;
-    const allSymbols = ["^GSPC", "^SET.BK", ...txSymbols];
+    const allSymbols = ["^GSPC", "^IXIC", ...txSymbols];
 
     // If MAX is selected and earliest transaction is >5 years ago, switch to weekly max history
     let queryRange = period.range;
@@ -192,11 +192,11 @@ export default function BenchmarkComparison({ className }: { className?: string 
         }
 
         const spSeries = seriesMap["^GSPC"];
-        const setSeries = seriesMap["^SET.BK"];
+        const nasdaqSeries = seriesMap["^IXIC"];
 
         if (!spSeries || spSeries.dates.length === 0) {
           setChartData([]);
-          setReturns({ portfolio: 0, sp500: 0, set: 0 });
+          setReturns({ portfolio: 0, sp500: 0, nasdaq: 0 });
           return;
         }
 
@@ -209,7 +209,7 @@ export default function BenchmarkComparison({ className }: { className?: string 
 
         const firstDate = timelineDates[0];
         const firstSP = getPriceOnOrBefore(spSeries, firstDate) ?? 1;
-        const firstSET = getPriceOnOrBefore(setSeries, firstDate) ?? 1;
+        const firstNasdaq = getPriceOnOrBefore(nasdaqSeries, firstDate) ?? 1;
 
         // Time-Weighted Return (TWR) chain-linking across timelineDates
         const sharesHeld: Record<string, number> = {};
@@ -275,7 +275,7 @@ export default function BenchmarkComparison({ className }: { className?: string 
           }
 
           const spPrice = getPriceOnOrBefore(spSeries, iso);
-          const setPrice = getPriceOnOrBefore(setSeries, iso);
+          const nasdaqPrice = getPriceOnOrBefore(nasdaqSeries, iso);
 
           const displayLabel = new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", {
             month: "short",
@@ -288,7 +288,10 @@ export default function BenchmarkComparison({ className }: { className?: string 
             date: displayLabel,
             portfolio: Number(portfolioIndex.toFixed(2)),
             sp500: spPrice && firstSP > 0 ? Number(((spPrice / firstSP) * 100).toFixed(2)) : undefined,
-            set: setPrice && firstSET > 0 ? Number(((setPrice / firstSET) * 100).toFixed(2)) : undefined,
+            nasdaq:
+              nasdaqPrice && firstNasdaq > 0
+                ? Number(((nasdaqPrice / firstNasdaq) * 100).toFixed(2))
+                : undefined,
           });
         }
 
@@ -297,7 +300,7 @@ export default function BenchmarkComparison({ className }: { className?: string 
         setReturns({
           portfolio: (lastPt?.portfolio ?? 100) - 100,
           sp500: (lastPt?.sp500 ?? 100) - 100,
-          set: (lastPt?.set ?? 100) - 100,
+          nasdaq: (lastPt?.nasdaq ?? 100) - 100,
         });
       })
       .catch((err) => {
@@ -326,7 +329,7 @@ export default function BenchmarkComparison({ className }: { className?: string 
           <div>
             <h2 className="text-base font-bold text-foreground">Benchmark Comparison</h2>
             <p className="text-xs text-muted">
-              Time-weighted return vs S&P 500 & SET · เทียบผลตอบแทนตามช่วงเวลาจริง ({period.label})
+              Time-weighted return vs S&P 500 & NASDAQ · เทียบผลตอบแทนกับดัชนี ({period.label})
             </p>
           </div>
         </div>
@@ -355,7 +358,7 @@ export default function BenchmarkComparison({ className }: { className?: string 
         {[
           { label: "My Portfolio", value: returns.portfolio },
           { label: "S&P 500", value: returns.sp500 },
-          { label: "SET Index", value: returns.set },
+          { label: "NASDAQ", value: returns.nasdaq },
         ].map((item) => {
           const val = sortedTxs.length === 0 ? 0 : item.value;
           return (
@@ -382,7 +385,7 @@ export default function BenchmarkComparison({ className }: { className?: string 
         </div>
       ) : sortedTxs.length === 0 || chartData.length === 0 ? (
         <div className="h-48 flex items-center justify-center text-muted text-sm">
-          Add stocks to your portfolio to compare against S&P 500 & SET · เพิ่มหุ้นในพอร์ตเพื่อดูกราฟเปรียบเทียบ
+          Add stocks to your portfolio to compare against S&P 500 & NASDAQ · เพิ่มหุ้นในพอร์ตเพื่อดูกราฟเปรียบเทียบ
         </div>
       ) : (
         <ResponsiveContainer width="100%" height={200}>
@@ -424,11 +427,11 @@ export default function BenchmarkComparison({ className }: { className?: string 
             />
             <Line
               type="monotone"
-              dataKey="set"
+              dataKey="nasdaq"
               stroke="#3b82f6"
               strokeWidth={1.5}
               dot={false}
-              name="SET Index"
+              name="NASDAQ"
               connectNulls
               strokeDasharray="4 2"
             />

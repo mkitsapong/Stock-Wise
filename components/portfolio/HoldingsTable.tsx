@@ -9,6 +9,7 @@ import { formatPercent, formatNumber, cn } from "@/lib/utils";
 import CompanyLogo from "@/components/common/CompanyLogo";
 import MoveStockModal from "@/components/portfolio/MoveStockModal";
 import AverageCalculatorModal from "@/components/portfolio/AverageCalculatorModal";
+import AddTransactionModal from "@/components/transactions/AddTransactionModal";
 
 type SortKey = "symbol" | "shares" | "avgCost" | "currentPrice" | "totalValue" | "plPercent";
 type SortDir = "asc" | "desc";
@@ -23,6 +24,10 @@ export default function HoldingsTable() {
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [movingHolding, setMovingHolding] = useState<RealTimeHolding | null>(null);
   const [calcHolding, setCalcHolding] = useState<RealTimeHolding | null>(null);
+  const [tradeTarget, setTradeTarget] = useState<{
+    holding: RealTimeHolding;
+    type: "BUY" | "SELL";
+  } | null>(null);
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -103,7 +108,7 @@ export default function HoldingsTable() {
                     key={col.key}
                     onClick={() => handleSort(col.key)}
                     className={cn(
-                      "px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-muted cursor-pointer hover:text-foreground transition-colors select-none",
+                      "px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-muted cursor-pointer hover:text-foreground transition-colors select-none",
                       col.align === "right" ? "text-right" : "text-left"
                     )}
                   >
@@ -111,7 +116,7 @@ export default function HoldingsTable() {
                     <SortIcon active={sortKey === col.key} dir={sortDir} />
                   </th>
                 ))}
-                <th className="px-4 py-3.5 text-right text-[11px] font-bold uppercase tracking-wider text-muted w-24">
+                <th className="px-4 py-3.5 text-right text-xs font-bold uppercase tracking-wider text-muted">
                   Actions
                 </th>
               </tr>
@@ -200,7 +205,23 @@ export default function HoldingsTable() {
                       className="px-4 py-4 text-right"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setTradeTarget({ holding: h, type: "BUY" })}
+                          title={`Buy more ${h.symbol} · ซื้อเพิ่ม`}
+                          className="px-2 py-1 rounded-lg bg-profit/10 hover:bg-profit hover:text-white text-profit text-xs font-semibold border border-profit/20 transition-colors cursor-pointer"
+                        >
+                          + Buy
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTradeTarget({ holding: h, type: "SELL" })}
+                          title={`Sell ${h.symbol} · ขายหุ้น`}
+                          className="px-2 py-1 rounded-lg bg-loss/10 hover:bg-loss hover:text-white text-loss text-xs font-semibold border border-loss/20 transition-colors cursor-pointer"
+                        >
+                          − Sell
+                        </button>
                         <button
                           type="button"
                           onClick={() => setCalcHolding(h)}
@@ -223,10 +244,10 @@ export default function HoldingsTable() {
                           type="button"
                           onClick={() => setMovingHolding(h)}
                           title="Move stock to another portfolio (ย้ายพอร์ต)"
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-accent/10 hover:bg-accent/20 text-accent text-xs font-semibold border border-accent/20 transition-all active:scale-95 shadow-xs cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-accent/10 hover:bg-accent/20 text-accent text-xs font-semibold border border-accent/20 transition-colors cursor-pointer"
                         >
                           <span>⇄</span>
-                          <span className="hidden sm:inline">Move</span>
+                          <span className="hidden lg:inline">Move</span>
                         </button>
                       </div>
                     </td>
@@ -270,6 +291,20 @@ export default function HoldingsTable() {
           currentPrice={calcHolding.currentPrice}
         />
       )}
+
+      {/* Quick Buy / Sell Modal */}
+      <AddTransactionModal
+        isOpen={Boolean(tradeTarget)}
+        onClose={() => setTradeTarget(null)}
+        initialSymbol={tradeTarget?.holding.symbol}
+        initialName={tradeTarget?.holding.name}
+        initialPrice={
+          tradeTarget?.holding.currentPrice
+            ? Number(tradeTarget.holding.currentPrice.toFixed(2))
+            : undefined
+        }
+        initialType={tradeTarget?.type || "BUY"}
+      />
     </>
   );
 }

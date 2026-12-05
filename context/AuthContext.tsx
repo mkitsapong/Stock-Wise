@@ -165,7 +165,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         ];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
-          if (k && (k.startsWith("stockwise_user_") || k.startsWith("stockwise_synced_ids_"))) {
+          if (
+            k &&
+            (k.startsWith("stockwise_user_") ||
+              k.startsWith("stockwise_synced_ids_") ||
+              k.startsWith("stockwise_synced_wl_"))
+          ) {
             keysToRemove.push(k);
           }
         }
